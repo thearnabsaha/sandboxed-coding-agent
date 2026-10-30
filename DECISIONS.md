@@ -17,3 +17,33 @@ Each entry: **choice**, why, alternatives considered, trade-off.
 ## D3. Guardrails: allow-list of executables + deny-list of dangerous patterns, applied before the sandbox
 - **Why:** defence in depth: the sandbox contains damage, the guardrail refuses obviously unsafe intent (network tools, package installs, deletes, privilege, paths outside the workspace, mutating git) and gives the model an explicit error message so it can re-plan. Blocked commands are counted per run as a metric.
 - **Trade-off:** regex guardrails are bypassable by a determined adversary and can have false positives (e.g. `sed -i` is blocked to force use of the `edit_file` tool). That is why it is layered on top of the sandbox, not instead of it.
+
+## D1-revised. Model / provider actually used: `gpt-oss-20b` via Pollinations anonymous free tier
+- **What happened:** the local Ollama `qwen2.5-coder:3b` (D1) was installed and works, but the box is shared with other agents running their own llama.cpp servers (load average 17-35 on 8 vCPUs). Measured throughput: ~5 prompt tok/s, 0.2 gen tok/s (330-token prompt took 56-91 s). A SWE-bench run of 60 trajectories x ~20 calls x ~3-10k tokens would take weeks.
+- **Chosen instead:** `https://text.pollinations.ai/openai` (alias `openai`), a free, **keyless** OpenAI-compatible endpoint; it currently serves the open-weights `gpt-oss-20b` (the `model` field of every response is logged as `served_model`). No API key, no cost.
+- **Trade-offs / honesty notes:** (1) third-party hosted, so exact sampling settings are not under our control; we pass `seed=0` but determinism is not guaranteed; (2) the provider prepends its own system prompt, so reported `prompt_tokens` include a constant overhead of roughly 300 tokens per call (measured: a 2-word message reports 310 prompt tokens); we also log `prompt_chars` of our own messages; (3) the model sometimes emits native `tool_calls` instead of text; the client normalises them into the harness's JSON action format; (4) the same model is used for all three arms, so the comparison is fair, but the absolute numbers are not comparable with leaderboard entries.
+- **Rejected:** Groq/Gemini free tiers (need a user API key, none on box), local 3B (too slow on shared CPU; still supported via `--provider ollama`).
+
+## D4. Harness: plain Python loop, not LangGraph
+- **Why:** fewer dependencies, every token and every tool call is visible and logged; LangGraph adds state-graph abstractions that do not change the experiment.
+- **Structure:** planner call -> ReAct loop (Yao et al. 2022, *ReAct*) with one JSON action per turn -> tool router -> (arm C only) Reflexion retry (Shinn et al. 2023, *Reflexion*).
+- **Trade-off:** no built-in checkpointing/visualisation; resumability is implemented by writing one JSON per (arm, task) and skipping existing files.
+
+## D5. Context engineering (arms B, C)
+- Sliding working window of the last 3 steps verbatim; observations in the window truncated to 4,000 chars (head+tail).
+- Older steps replaced by **rule-based extractive** one-line summaries (tool, args, first line of output, size). *Rejected:* LLM summarisation - doubles the number of calls on a rate-limited free tier, and adds a source of hallucination; rule-based is deterministic and free.
+- All raw observations archived in **SQLite FTS5** (BM25) and the top-2 relevant past observations re-injected every turn, queried by the last two actions: MemGPT-style main-context/archival tiering (Packer et al. 2023, *MemGPT*). *Rejected:* vector DB/embeddings - needs an embedding model (extra calls or local CPU); BM25 over code identifiers works well for symbol names.
+- Ordering per *Lost in the Middle* (Liu et al. 2023): task + plan + reflections at the start, compacted summaries and retrieved memory in the middle, most recent steps and a restated task reminder at the end.
+
+## D6. Reflexion signal (arm C) uses only agent-visible information
+- After an attempt, a self-check runs: non-empty diff, package still imports, existing tests of the modified modules (`<pkg>/tests/test_<module>.py` at the base commit) pass. On failure the LLM writes a <=4-sentence reflection and one more attempt runs (max 2 attempts), keeping the edits.
+- **Why:** using the hidden SWE-bench FAIL_TO_PASS tests for reflection would leak the evaluation oracle.
+- **Trade-off:** a weak signal (existing tests usually pass even if the issue is not fixed); arm C also gets up to 2x the step budget, so it is "compaction + reflection + more compute", reported as such.
+
+## D7. Evaluation set: SWE-bench Lite (Jimenez et al. 2024), sympy subset, N=20
+- Full SWE-bench requires per-repo Docker images (~100+ GB, Docker unavailable). sympy is pure Python and testable in one venv. All 77 SWE-bench Lite sympy tasks were checked: a task is kept only if its FAIL_TO_PASS tests fail at base+test_patch and pass with the gold patch in our Python 3.13 sandbox -> 51/77 valid (`data/validated_tasks.json`; older sympy versions fail on py3.13). 20 were drawn with `random.Random(0).sample`.
+- Resolution = official criterion: all FAIL_TO_PASS pass and all PASS_TO_PASS pass after applying the hidden test patch, run in the sandbox (`eval/swebench.py`). Tests are run with pytest node ids rather than sympy's `bin/test` (deviation from the official harness).
+- **Trade-off:** single repository => results do not generalise across SWE-bench; N=20 is small (one task = 5 percentage points).
+
+## D8. Metrics
+- Resolve rate; provider-reported prompt/completion tokens per task (sum over all calls, including planner/reflection); peak prompt size; LLM calls; wall time; cost (USD 0, free tier); guardrail-blocked commands per arm.
