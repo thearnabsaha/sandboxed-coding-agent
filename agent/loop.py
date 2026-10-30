@@ -1,0 +1,114 @@
+"""Agent harness: planner -> ReAct loop (Yao et al. 2022) -> optional Reflexion retry (Shinn et al. 2023)."""
+from __future__ import annotations
+import json, re, subprocess, time
+from .context import ContextManager, Step
+from .llm import OllamaLLM
+from .tools import ToolRouter, TOOL_DOC
+
+SYSTEM = f"""You are a software engineering agent fixing a GitHub issue in a Python repository (cwd = repo root).
+Work step by step: think, then call one tool. Each reply must be a single JSON object:
+{{"thought": "<short reasoning>", "tool": "<tool name>", "args": {{...}}}}
+{TOOL_DOC}
+Make minimal source changes (do not edit tests). Call finish once the fix is in place."""
+
+def parse_action(text: str):
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        return None
+    blob = m.group(0)
+    for cand in (blob, blob[: blob.rfind("}") + 1]):
+        try:
+            d = json.loads(cand)
+            if isinstance(d, dict) and "tool" in d:
+                return d
+        except Exception:
+            pass
+    return None
+
+class Agent:
+    def __init__(self, llm: OllamaLLM, router: ToolRouter, strategy="full", reflection=False,
+                 max_steps=10, max_attempts=2, ctx_limit=32000):
+        self.llm, self.router, self.strategy, self.reflection = llm, router, strategy, reflection
+        self.max_steps, self.max_attempts, self.ctx_limit = max_steps, (max_attempts if reflection else 1), ctx_limit
+        self.trace = []
+
+    def _llm(self, msgs, kind):
+        out, rec = self.llm.chat(msgs)
+        rec["kind"] = kind
+        self.trace.append({"kind": kind, "usage": rec, "output": out[:3000]})
+        return out, rec
+
+    def plan(self, task):
+        out, _ = self._llm([{"role": "system", "content": "You are a planner for a coding agent."},
+                            {"role": "user", "content": task + "\n\nWrite a short numbered plan (max 5 steps) to locate and fix the bug: which symbols to search for, which files are likely involved, how to verify. No code."}], "plan")
+        return out.strip()[:1500]
+
+    def attempt(self, task, plan, reflections):
+        cm = ContextManager(SYSTEM, task, strategy=self.strategy)
+        cm.extra_head.append("Plan:\n" + plan)
+        for r in reflections:
+            cm.extra_head.append("Reflection from a previous failed attempt (the repo still contains that attempt's edits; see git diff):\n" + r)
+        status = "max_steps"
+        for i in range(self.max_steps):
+            msgs = cm.build(self.max_steps - i)
+            out, rec = self._llm(msgs, "act")
+            if rec["prompt_tokens"] >= self.ctx_limit:
+                status = "context_overflow"; break
+            act = parse_action(out)
+            if act is None:
+                cm.add_step(Step(i, out[:1500], "invalid", "", "Could not parse a JSON action. Reply with ONE JSON object only."))
+                continue
+            tool, args = str(act.get("tool") or "").split(".")[-1], act.get("args") or {}
+            if tool == "finish":
+                status = "finished"; break
+            obs = self.router.call(tool, args if isinstance(args, dict) else {})
+            self.trace.append({"kind": "tool", "tool": tool, "args": args, "obs": obs[:2000]})
+            cm.add_step(Step(i, json.dumps(act)[:2000], str(tool), json.dumps(args)[:300], obs))
+        return status, len(cm.steps)
+
+    def visible_check(self):
+        """Self-verification signal for Reflexion: uses only information available to the agent
+        (non-empty diff, package imports, existing tests of the modified modules). Hidden SWE-bench
+        tests are NOT used here."""
+        diff = subprocess.run(["git", "diff"], cwd=self.router.repo, capture_output=True, text=True).stdout
+        if not diff.strip():
+            return False, "No source change was made (git diff is empty)."
+        files = re.findall(r"^\+\+\+ b/(\S+\.py)", diff, re.M)
+        out = self.router._shell("python -c 'import sympy'")
+        if "Error" in out:
+            return False, "Importing the package fails after your edit:\n" + out[-1500:]
+        for f in files:
+            parts = f.rsplit("/", 1)
+            if len(parts) == 2:
+                t = f"{parts[0]}/tests/test_{parts[1]}"
+                if (self.router.repo / t).exists():
+                    o = self.router._shell(f"pytest -p no:cacheprovider -q -x --tb=short {t}")
+                    if "failed" in o or "error" in o.lower().split("[exit")[0][-300:]:
+                        return False, f"Existing tests in {t} fail after your edit:\n" + o[-2000:]
+        return True, "ok"
+
+    def reflect(self, task, diff, feedback):
+        out, _ = self._llm([{"role": "system", "content": "You are reviewing a failed attempt by a coding agent."},
+                            {"role": "user", "content": f"{task}\n\nThe attempt produced this diff:\n{diff[:2500] or '(empty)'}\n\nVerification feedback:\n{feedback[:2500]}\n\nIn at most 4 sentences: what went wrong, and what concretely to do differently next attempt."}], "reflect")
+        return out.strip()[:1200]
+
+    def run(self, task):
+        t0 = time.time()
+        plan = self.plan(task)
+        reflections, attempts = [], []
+        for a in range(self.max_attempts):
+            status, nsteps = self.attempt(task, plan, reflections)
+            ok, fb = self.visible_check() if self.reflection else (None, "")
+            attempts.append({"status": status, "steps": nsteps, "visible_ok": ok, "feedback": fb[:1000]})
+            if not self.reflection or ok or a == self.max_attempts - 1:
+                break
+            diff = subprocess.run(["git", "diff"], cwd=self.router.repo, capture_output=True, text=True).stdout
+            reflections.append(self.reflect(task, diff, fb))
+        calls = self.llm.calls
+        return {"attempts": attempts, "reflections": reflections, "wall_s": round(time.time() - t0, 1),
+                "llm_calls": len(calls), "prompt_tokens": sum(c["prompt_tokens"] for c in calls),
+                "completion_tokens": sum(c["completion_tokens"] for c in calls),
+                "prompt_chars": sum(c["prompt_chars"] for c in calls),
+                "max_prompt_tokens": max((c["prompt_tokens"] for c in calls), default=0),
+                "blocked_commands": self.router.guard.blocked, "n_blocked": len(self.router.guard.blocked),
+                "allowed_commands": self.router.guard.allowed_count}
