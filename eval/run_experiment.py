@@ -14,18 +14,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arms", default="A,B,C"); ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--max-steps", type=int, default=20); ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs")
+    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true")
     a = ap.parse_args()
     val = json.loads((ROOT / "data/validated_tasks.json").read_text())
     import random
     ids = sorted(random.Random(0).sample(sorted(k for k, v in val.items() if v["valid"]), a.n))
+    if a.reverse:
+        ids = ids[::-1]  # second worker walks the list from the other end
     tasks = {t["instance_id"]: t for t in load_tasks()}
     out = ROOT / a.out; out.mkdir(parents=True, exist_ok=True)
     for iid in ids:
         for arm in a.arms.split(","):
             f = out / f"{arm}__{iid}.json"
-            if f.exists():
+            if f.exists() or (out / f".lock_{arm}__{iid}").exists():
                 continue
+            (out / f".lock_{arm}__{iid}").touch()
             t = tasks[iid]
             repo = ROOT / "work/runs" / f"{arm}__{iid}"
             materialise(t, repo)
@@ -46,6 +49,7 @@ def main():
             f.write_text(json.dumps(rec, indent=1))
             print(arm, iid, "resolved=", ev["resolved"], "ptok=", res.get("prompt_tokens"), "wall=", res.get("wall_s"), "blocked=", res.get("n_blocked"), flush=True)
             subprocess.run(["rm", "-rf", str(repo)])
+            (out / f".lock_{arm}__{iid}").unlink(missing_ok=True)
 
 if __name__ == "__main__":
     main()
