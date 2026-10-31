@@ -41,7 +41,12 @@ class PollinationsLLM:
         for i in range(retries):
             try:
                 t0 = time.time()
-                r = requests.post(self.url, json={"model": self.model, "messages": messages, "seed": self.seed}, timeout=300)
+                body = {"model": self.model, "messages": messages, "seed": self.seed}
+                if i > 0 and "output_token_limit" in str(last):
+                    body["reasoning_effort"] = "low"  # gpt-oss ran out of output budget while reasoning
+                r = requests.post(self.url, json=body, timeout=300)
+                if r.status_code == 400:
+                    raise RuntimeError(f"HTTP 400: {r.text[:300]}")
                 if r.status_code == 429 or r.status_code >= 500:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
                 r.raise_for_status()
@@ -61,10 +66,10 @@ class PollinationsLLM:
                     content = json.dumps({"thought": (msg.get("reasoning") or "")[:300], "tool": fn["name"], "args": args})
                 rec = {"prompt_tokens": u.get("prompt_tokens", 0), "completion_tokens": u.get("completion_tokens", 0),
                        "prompt_chars": sum(len(m["content"]) for m in messages), "latency_s": round(time.time() - t0, 2),
-                       "served_model": d.get("model"), "retries": i}
+                       "served_model": d.get("model"), "retries": i, "reasoning_effort": body.get("reasoning_effort", "default")}
                 self.calls.append(rec)
                 return content, rec
             except Exception as e:  # noqa
                 last = e
-                time.sleep(min(120, 5 * 2 ** i))
+                time.sleep(2 if "output_token_limit" in str(e) else min(120, 5 * 2 ** i))
         raise RuntimeError(f"LLM failed after {retries} retries: {last}")
