@@ -1,6 +1,6 @@
 """Minimal Ollama chat client with retry/backoff and usage accounting."""
 from __future__ import annotations
-import json, os, time, requests
+import json, os, re, time, requests
 
 class OllamaLLM:
     def __init__(self, model=None, host=None, num_ctx=16384, num_predict=512, seed=0, temperature=0.0):
@@ -41,7 +41,12 @@ class PollinationsLLM:
         for i in range(retries):
             try:
                 t0 = time.time()
-                body = {"model": self.model, "messages": messages, "seed": self.seed}
+                msgs = messages
+                if i > 0 and "message header" in str(last):
+                    # provider's harmony parser chokes on 'to=<tool>' / '<|...|>' fragments echoed back
+                    # from earlier model outputs; strip them and retry
+                    msgs = [{"role": m["role"], "content": re.sub(r"<\|[^|]*\|>|\bto=\S+", "", m["content"])} for m in messages]
+                body = {"model": self.model, "messages": msgs, "seed": self.seed}
                 if i > 0 and "output_token_limit" in str(last):
                     body["reasoning_effort"] = "low"  # gpt-oss ran out of output budget while reasoning
                 r = requests.post(self.url, json=body, timeout=300)

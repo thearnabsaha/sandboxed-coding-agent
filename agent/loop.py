@@ -51,7 +51,11 @@ class Agent:
         status = "max_steps"
         for i in range(self.max_steps):
             msgs = cm.build(self.max_steps - i)
-            out, rec = self._llm(msgs, "act")
+            try:
+                out, rec = self._llm(msgs, "act")
+            except RuntimeError as e:  # provider failure after retries: end attempt, keep run
+                self.trace.append({"kind": "llm_error", "error": str(e)[:500]})
+                status = "llm_error"; break
             if rec["prompt_tokens"] >= self.ctx_limit:
                 status = "context_overflow"; break
             act = parse_action(out)
