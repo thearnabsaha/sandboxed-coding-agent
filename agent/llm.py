@@ -78,3 +78,39 @@ class PollinationsLLM:
                 last = e
                 time.sleep(2 if "output_token_limit" in str(e) else min(120, 5 * 2 ** i))
         raise RuntimeError(f"LLM failed after {retries} retries: {last}")
+
+
+class NvidiaNIMLLM:
+    """NVIDIA NIM free tier (OpenAI-compatible). Key read from env NVIDIA_API_KEY, never logged."""
+    def __init__(self, model="nvidia/nemotron-3-ultra-550b-a55b", url="https://integrate.api.nvidia.com/v1/chat/completions",
+                 seed=0, temperature=0.0, max_tokens=2048):
+        self.model, self.url = model, url
+        self.params = {"seed": seed, "temperature": temperature, "max_tokens": max_tokens}
+        self.calls = []
+        self._t_last = 0.0
+
+    def chat(self, messages, retries=8):
+        key = os.environ["NVIDIA_API_KEY"]
+        last = None
+        for i in range(retries):
+            try:
+                wait = 1.6 - (time.time() - self._t_last)  # ~37 req/min per worker ceiling
+                if wait > 0: time.sleep(wait)
+                self._t_last = t0 = time.time()
+                r = requests.post(self.url, headers={"Authorization": f"Bearer {key}"},
+                                  json={"model": self.model, "messages": messages, **self.params}, timeout=300)
+                if r.status_code in (429,) or r.status_code >= 500:
+                    raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+                r.raise_for_status()
+                d = r.json(); u = d.get("usage") or {}
+                msg = d["choices"][0]["message"]
+                content = msg.get("content") or ""
+                rec = {"prompt_tokens": u.get("prompt_tokens", 0), "completion_tokens": u.get("completion_tokens", 0),
+                       "prompt_chars": sum(len(m["content"]) for m in messages), "latency_s": round(time.time() - t0, 2),
+                       "served_model": d.get("model"), "retries": i}
+                self.calls.append(rec)
+                return content, rec
+            except Exception as e:  # noqa
+                last = e
+                time.sleep(min(120, 5 * 2 ** i))
+        raise RuntimeError(f"LLM failed after {retries} retries: {str(last)[:300]}")

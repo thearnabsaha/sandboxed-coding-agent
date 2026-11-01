@@ -3,7 +3,7 @@ A = full history, no reflection; B = compaction; C = compaction + Reflexion retr
 import argparse, json, pathlib, subprocess, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from eval.swebench import ROOT, VENV, load_tasks, materialise, evaluate, python_bin
-from agent.llm import OllamaLLM, PollinationsLLM
+from agent.llm import OllamaLLM, PollinationsLLM, NvidiaNIMLLM
 from agent.tools import ToolRouter
 from agent.loop import Agent
 
@@ -14,11 +14,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arms", default="A,B,C"); ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--max-steps", type=int, default=20); ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true")
+    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true"); ap.add_argument("--first-from", default="")
     a = ap.parse_args()
     val = json.loads((ROOT / "data/validated_tasks.json").read_text())
     import random
     ids = sorted(random.Random(0).sample(sorted(k for k, v in val.items() if v["valid"]), a.n))
+    if a.first_from:  # run tasks already complete in another results dir first (paired comparison)
+        done = [i for i in ids if all((ROOT / a.first_from / f"{x}__{i}.json").exists() for x in "ABC")]
+        ids = done + [i for i in ids if i not in done]
     if a.reverse:
         ids = ids[::-1]  # second worker walks the list from the other end
     tasks = {t["instance_id"]: t for t in load_tasks()}
@@ -32,7 +35,7 @@ def main():
             t = tasks[iid]
             repo = ROOT / "work/runs" / f"{arm}__{iid}"
             materialise(t, repo)
-            llm = PollinationsLLM(model=a.model, seed=a.seed) if a.provider == "pollinations" else OllamaLLM(model=a.model, seed=a.seed)
+            llm = {"pollinations": PollinationsLLM, "nim": NvidiaNIMLLM, "ollama": OllamaLLM}[a.provider](model=a.model, seed=a.seed)
             router = ToolRouter(str(repo), python_bin(), [VENV])
             task = f"Repository: {t['repo']} (cwd is the repo root)\nIssue:\n{t['problem_statement'][:3000]}"
             agent = Agent(llm, router, max_steps=a.max_steps, **ARMS[arm])
