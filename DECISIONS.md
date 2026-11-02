@@ -47,3 +47,12 @@ Each entry: **choice**, why, alternatives considered, trade-off.
 
 ## D8. Metrics
 - Resolve rate; provider-reported prompt/completion tokens per task (sum over all calls, including planner/reflection); peak prompt size; LLM calls; wall time; cost (USD 0, free tier); guardrail-blocked commands per arm.
+
+
+## D9 - NVIDIA NIM larger model (2026-11-02)
+- **Model:** nvidia/nemotron-3-ultra-550b-a55b (free tier at integrate.api.nvidia.com), temperature 0 and seed 0. It was chosen because it was the largest of the free usable models.
+- **Key handling:** the key is read from env NVIDIA_API_KEY only and is never logged or committed.
+- **Rate limit:** calls are paced at about 1.6 s per worker with backoff, to stay under the ~40 req/min limit.
+- **Tasks:** first-from results/runs, so the tasks match the gpt-oss run.
+- **gpt-oss run stopped early** at 19/60 runs (5 paired triples) to free time for the NIM rerun.
+- **Statistics:** Wilson 95% CIs for resolve rates, and paired bootstrap over prompt-token ratios. Wilson (1927) and Efron (1979) are cited for these methods.
