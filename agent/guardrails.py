@@ -4,7 +4,7 @@ from __future__ import annotations
 import re, shlex
 
 ALLOWED = {"python", "python3", "pytest", "ls", "cat", "head", "tail", "grep", "rg", "find", "wc",
-           "sed", "awk", "diff", "git", "echo", "pwd", "sort", "uniq", "true", "cd", "tr", "cut", "nl"}
+           "sed", "awk", "diff", "git", "echo", "pwd", "sort", "uniq", "true", "cd", "tr", "cut", "nl", "which", "xargs"}
 GIT_ALLOWED = {"diff", "status", "log", "show", "grep", "ls-files", "blame"}
 DENY_PATTERNS = [
     (r"\brm\s+-[a-z]*[rf]", "recursive/forced delete"),
@@ -12,7 +12,7 @@ DENY_PATTERNS = [
     (r"\b(sudo|su|chmod|chown|mount|umount|dd|mkfs|shutdown|reboot|kill|pkill)\b", "privileged/destructive"),
     (r"\bpip3?\s+install|\bapt(-get)?\b|\bconda\b", "package installation"),
     (r":\(\)\s*\{", "fork bomb"),
-    (r"(^|[\s;&|])(\.\./|/(etc|home|root|proc|sys|dev)\b)", "path outside workspace"),
+    (r"(^|[\s;&|])(\.\./|/(etc|home|root|proc|sys|dev(?!/null\b))\b)", "path outside workspace"),
     (r"\bsocket\b|\burllib\b|\brequests\.|\bhttp\.client", "network access from code"),
     (r"\bos\.system|subprocess\.|\beval\(|\bexec\(", "nested process spawning in inline code"),
     (r"\bsed\s+-i", "in-place edit via sed (use edit_file tool)"),
@@ -28,24 +28,46 @@ class Guardrails:
         for pat, why in DENY_PATTERNS:
             if re.search(pat, cmd):
                 return self._block(cmd, why)
-        for seg in re.split(r"\|\||&&|[|;]", cmd):
-            seg = seg.strip()
-            if not seg:
-                continue
-            try:
-                toks = shlex.split(seg)
-            except ValueError:
-                return self._block(cmd, "unparseable command")
+        # v2: quote-aware tokenisation. v1 split on | ; && BEFORE shlex, so a quoted regex
+        # alternation ('a|b') or a multi-line `python -c "..."` was mis-split and blocked as
+        # "unparseable" (false positives). Now we lex the whole command once, then split on
+        # operator tokens that are outside quotes.
+        try:
+            lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>")
+            lex.whitespace_split = True
+            toks_all = list(lex)
+        except ValueError:
+            return self._block(cmd, "unparseable command")
+        segs, cur = [], []
+        for t in toks_all:
+            if t and set(t) <= set(";&|"):
+                segs.append(cur); cur = []
+            elif t and set(t) <= set("<>"):
+                cur.append(t)
+            else:
+                cur.append(t)
+        segs.append(cur)
+        for toks in segs:
+            # drop redirections and their targets (targets were already checked by path deny rule)
+            clean, skip = [], False
+            for t in toks:
+                if skip: skip = False; continue
+                if set(t) <= set("<>"): skip = True; continue
+                clean.append(t)
+            toks = clean
             while toks and re.match(r"^\w+=", toks[0]):
                 toks = toks[1:]
             if not toks:
                 continue
             exe = toks[0].split("/")[-1]
+            if exe == "xargs":
+                toks = [t for t in toks[1:] if not t.startswith("-")] or ["true"]
+                exe = toks[0].split("/")[-1]
             if exe not in ALLOWED:
                 return self._block(cmd, f"executable '{exe}' not in allow-list")
             if exe == "git" and (len(toks) < 2 or toks[1] not in GIT_ALLOWED):
                 return self._block(cmd, "git subcommand not allowed")
-            if exe in ("python", "python3") and "-c" not in toks and len(toks) > 1 and toks[1] == "-m" and toks[2:3] not in (["pytest"],):
+            if exe in ("python", "python3") and len(toks) > 2 and toks[1] == "-m" and toks[2] != "pytest":
                 return self._block(cmd, "python -m module not allowed")
         self.allowed_count += 1
         return True, "ok"

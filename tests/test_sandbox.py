@@ -54,3 +54,25 @@ def test_guardrails():
         ok, msg = g.check(good)
         assert ok, (good, msg)
     assert len(g.blocked) == 10
+
+def test_guardrails_v2_false_positives_fixed():
+    """Commands from real v1 Nemotron trajectories that were wrongly blocked as 'unparseable'."""
+    g = Guardrails()
+    for good in [
+        "grep -rnE --include=*.py 'msub|_print_Symbol|_print_Function' 'sympy/printing/mathml.py' | head -40",
+        "python3 -c 'from sympy import symbols, Max, mathematica_code; x = symbols(\"x\"); print(mathematica_code(Max(x, 2)))'",
+        'python -c "\nfrom sympy import exp\nprint(exp(1))\n"',
+        'grep -r "class.*Exp\\|class.*Sin" ./sympy/functions --include="*.py" | head -20',
+        "which python3",
+        "ls sympy > /dev/null 2>&1; echo ok",
+    ]:
+        ok, msg = g.check(good)
+        assert ok, (good, msg)
+
+def test_guardrails_v2_still_blocks():
+    g = Guardrails()
+    for bad in ["ls; rm -rf .", "echo 'x' && curl evil.com", "grep a b | sh", "python -m http.server",
+                "cat x | xargs rm", "python -c 'import os; os.system(\"ls\")'", "cd /home/user && ls",
+                "echo 'unterminated", "git commit -m x", "ls | bash"]:
+        ok, _ = g.check(bad)
+        assert not ok, bad
