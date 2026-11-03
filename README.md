@@ -14,7 +14,7 @@ Design rationale with citations: [DECISIONS.md](DECISIONS.md).
 | `agent/context.py` | context manager: `full` (baseline) or `compact` (sliding window + rule-based summaries + memory retrieval + Lost-in-the-Middle ordering) |
 | `agent/memory.py` | SQLite FTS5 archival memory (MemGPT-style tier) with BM25 retrieval |
 | `agent/loop.py` | planner -> ReAct loop -> self-check -> Reflexion retry |
-| `agent/llm.py` | free LLM clients: Pollinations (keyless, gpt-oss-20b) and local Ollama |
+| `agent/llm.py` | free LLM clients: Pollinations (keyless, gpt-oss-20b), NVIDIA NIM free tier (nemotron-3-ultra-550b-a55b) and local Ollama |
 | `eval/swebench.py` | SWE-bench Lite task materialisation and FAIL_TO_PASS/PASS_TO_PASS verification inside the sandbox |
 | `eval/validate_tasks.py` | keeps only tasks whose gold patch verifies in this environment |
 | `eval/run_experiment.py` | runs arms A/B/C, one raw JSON log per (arm, task) in `results/runs/` |
@@ -29,6 +29,10 @@ python -m pytest -q tests/          # sandbox, guardrail and context-manager uni
 ```
 Requires Linux with `bwrap` (bubblewrap) and unprivileged user namespaces. No API key needed.
 Optional local model: `--provider ollama --model <name>` (see `.env.example`).
+
+NVIDIA NIM (free tier): `export NVIDIA_API_KEY=...` (env only, never commit), then
+`.venv/bin/python eval/run_experiment.py --provider nim --model nvidia/nemotron-3-ultra-550b-a55b --arms A,B,C --n 20 --out results/runs_nim --first-from results/runs`.
+Calls are paced to about 40 req/min with backoff. Aggregate with `.venv/bin/python eval/aggregate.py results/runs_nim`.
 
 ## Reproduce
 ```bash
