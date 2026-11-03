@@ -6,13 +6,13 @@ from agent.memory import MemoryStore
 def mk(strategy):
     cm = ContextManager(system="SYS", task="Fix bug in convert_to", strategy=strategy, window=2)
     for i in range(6):
-        cm.add_step(Step(i, f"action {i} look at file_{i}", "read_file", f"file_{i}.py", f"content of file_{i} " + "x" * 5000))
+        cm.add_step(Step(i, f"action {i} look at file_{i}", "read_file", f"file_{i}.py", f"content of file_{i} " + "x" * 10000))
     return cm
 
 def test_full_keeps_everything():
     m = mk("full").build(4)
     assert sum("Observation" in x["content"] for x in m) == 6
-    assert all("x" * 5000 in x["content"] for x in m if x["content"].startswith("Observation"))
+    assert all("x" * 10000 in x["content"] for x in m if x["content"].startswith("Observation"))
 
 def test_compact_window_summary_and_order():
     m = mk("compact").build(4)

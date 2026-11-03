@@ -13,12 +13,16 @@ ARMS = {"A": dict(strategy="full", reflection=False), "B": dict(strategy="compac
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arms", default="A,B,C"); ap.add_argument("--n", type=int, default=20)
-    ap.add_argument("--max-steps", type=int, default=20); ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true"); ap.add_argument("--first-from", default="")
+    ap.add_argument("--max-steps", type=int, default=40); ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true"); ap.add_argument("--first-from", default=""); ap.add_argument("--subset", default="v1", choices=["v1","small"])
     a = ap.parse_args()
     val = json.loads((ROOT / "data/validated_tasks.json").read_text())
     import random
-    ids = sorted(random.Random(0).sample(sorted(k for k, v in val.items() if v["valid"]), a.n))
+    if a.subset == "small":
+        from eval.subset import small_subset
+        ids = small_subset(a.n)
+    else:
+        ids = sorted(random.Random(0).sample(sorted(k for k, v in val.items() if v["valid"]), a.n))
     if a.first_from:  # run tasks already complete in another results dir first (paired comparison)
         done = [i for i in ids if all((ROOT / a.first_from / f"{x}__{i}.json").exists() for x in "ABC")]
         ids = done + [i for i in ids if i not in done]

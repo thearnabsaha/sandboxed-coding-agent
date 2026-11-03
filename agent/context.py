@@ -33,7 +33,7 @@ class ContextManager:
     strategy: str = "full"
     window: int = 3
     retrieve_k: int = 2
-    obs_limit: int = 4000
+    obs_limit: int = 8000
     memory: MemoryStore = field(default_factory=MemoryStore)
     steps: list = field(default_factory=list)
     extra_head: list = field(default_factory=list)  # plan, reflections
@@ -47,7 +47,7 @@ class ContextManager:
             return text[: self.obs_limit // 2] + "\n...[truncated, full text archived in memory]...\n" + text[-self.obs_limit // 2:]
         return text
 
-    def build(self, steps_left: int) -> list[dict]:
+    def build(self, steps_left: int, nudge: str = "") -> list[dict]:
         head = self.task + ("\n\n" + "\n\n".join(self.extra_head) if self.extra_head else "")
         msgs = [{"role": "system", "content": self.system}, {"role": "user", "content": head}]
         if self.strategy == "full":
@@ -71,6 +71,6 @@ class ContextManager:
             tail = f"Reminder of the task: {self.task[:600]}\n"
         else:
             tail = ""
-        tail += f"You have {steps_left} steps left. Respond with ONE JSON action."
+        tail += (nudge + "\n" if nudge else "") + f"You have {steps_left} steps left. Respond with ONE JSON action."
         msgs.append({"role": "user", "content": tail})
         return msgs

@@ -9,7 +9,12 @@ SYSTEM = f"""You are a software engineering agent fixing a GitHub issue in a Pyt
 Work step by step: think, then call one tool. Each reply must be a single JSON object:
 {{"thought": "<short reasoning>", "tool": "<tool name>", "args": {{...}}}}
 {TOOL_DOC}
-Make minimal source changes (do not edit tests). Call finish once the fix is in place."""
+Workflow (be efficient, the step budget is limited):
+1. Locate the relevant code with search_code / read_file (read large chunks, not 20 lines at a time).
+2. Optionally reproduce the bug with run_shell: python -c "..." (cwd is already the repo root; never cd).
+3. Edit the source with edit_file or replace_lines. Make a minimal fix; do not edit or add tests.
+4. Verify: re-run your reproduction and the existing tests of the module you changed with run_tests.
+5. Call finish. Your working-tree git diff is your submission, so aim to have an edit by the halfway point."""
 
 def parse_action(text: str):
     m = re.search(r"\{.*\}", text, re.S)
@@ -27,7 +32,7 @@ def parse_action(text: str):
 
 class Agent:
     def __init__(self, llm: OllamaLLM, router: ToolRouter, strategy="full", reflection=False,
-                 max_steps=10, max_attempts=2, ctx_limit=32000):
+                 max_steps=40, max_attempts=2, ctx_limit=64000):
         self.llm, self.router, self.strategy, self.reflection = llm, router, strategy, reflection
         self.max_steps, self.max_attempts, self.ctx_limit = max_steps, (max_attempts if reflection else 1), ctx_limit
         self.trace = []
@@ -50,7 +55,10 @@ class Agent:
             cm.extra_head.append("Reflection from a previous failed attempt (the repo still contains that attempt's edits; see git diff):\n" + r)
         status = "max_steps"
         for i in range(self.max_steps):
-            msgs = cm.build(self.max_steps - i)
+            nudge = ""
+            if i >= self.max_steps // 2 and not self._has_diff():
+                nudge = "You are past half of your step budget and have made NO edit yet. Make your best edit now."
+            msgs = cm.build(self.max_steps - i, nudge)
             try:
                 out, rec = self._llm(msgs, "act")
             except RuntimeError as e:  # provider failure after retries: end attempt, keep run
@@ -69,6 +77,9 @@ class Agent:
             self.trace.append({"kind": "tool", "tool": tool, "args": args, "obs": obs[:2000]})
             cm.add_step(Step(i, json.dumps(act)[:2000], str(tool), json.dumps(args)[:300], obs))
         return status, len(cm.steps)
+
+    def _has_diff(self):
+        return bool(subprocess.run(["git", "diff", "--stat"], cwd=self.router.repo, capture_output=True, text=True).stdout.strip())
 
     def visible_check(self):
         """Self-verification signal for Reflexion: uses only information available to the agent
