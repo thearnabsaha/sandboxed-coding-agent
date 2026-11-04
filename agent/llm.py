@@ -89,6 +89,18 @@ class NvidiaNIMLLM:
         self.calls = []
         self._t_last = 0.0
 
+    @staticmethod
+    def _clean(messages):
+        """Some NIM models (Mistral) reject empty content and consecutive same-role turns: merge/patch."""
+        out = []
+        for m in messages:
+            c = m["content"] if m["content"].strip() else "(empty)"
+            if out and out[-1]["role"] == m["role"] and m["role"] != "system":
+                out[-1] = {"role": m["role"], "content": out[-1]["content"] + "\n\n" + c}
+            else:
+                out.append({"role": m["role"], "content": c})
+        return out
+
     def chat(self, messages, retries=8):
         key = os.environ["NVIDIA_API_KEY"]
         last = None
@@ -98,13 +110,16 @@ class NvidiaNIMLLM:
                 if wait > 0: time.sleep(wait)
                 self._t_last = t0 = time.time()
                 r = requests.post(self.url, headers={"Authorization": f"Bearer {key}"},
-                                  json={"model": self.model, "messages": messages, **self.params}, timeout=300)
+                                  json={"model": self.model, "messages": self._clean(messages), **self.params}, timeout=300)
                 if r.status_code in (429,) or r.status_code >= 500:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
-                r.raise_for_status()
+                if r.status_code >= 400:
+                    raise RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
                 d = r.json(); u = d.get("usage") or {}
                 msg = d["choices"][0]["message"]
                 content = msg.get("content") or ""
+                if not content.strip():  # reasoning models may put everything in reasoning_content
+                    content = msg.get("reasoning_content") or ""
                 rec = {"prompt_tokens": u.get("prompt_tokens", 0), "completion_tokens": u.get("completion_tokens", 0),
                        "prompt_chars": sum(len(m["content"]) for m in messages), "latency_s": round(time.time() - t0, 2),
                        "served_model": d.get("model"), "retries": i}
@@ -112,5 +127,6 @@ class NvidiaNIMLLM:
                 return content, rec
             except Exception as e:  # noqa
                 last = e
+                import sys as _s; print(f"[nim retry {i}] {self.model}: {str(e)[:120]}", file=_s.stderr, flush=True)
                 time.sleep(min(120, 5 * 2 ** i))
         raise RuntimeError(f"LLM failed after {retries} retries: {str(last)[:300]}")

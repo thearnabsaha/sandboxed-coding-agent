@@ -56,3 +56,38 @@ Each entry: **choice**, why, alternatives considered, trade-off.
 - **Tasks:** first-from results/runs, so the tasks match the gpt-oss run.
 - **gpt-oss run stopped early** at 19/60 runs (5 paired triples) to free time for the NIM rerun.
 - **Statistics:** Wilson 95% CIs for resolve rates, and paired bootstrap over prompt-token ratios. Wilson (1927) and Efron (1979) are cited for these methods.
+
+## D10 - Why v1 resolved 0 tasks: diagnosis and v2 fixes (2026-11-02)
+I diagnosed this by reading the v1 trajectories in results/runs* (gpt-oss-20b and nemotron-3-ultra) and by end-to-end harness checks. These root causes were found and fixed:
+
+1. **No attempt ever finished.** Every v1 attempt ended in `max_steps` (37) or `llm_error` (4); 0 finished.
+   - Agents spent the 20-step budget reading 60-100-line windows.
+   - Only 9 edit_file calls happened across all v1 runs, and 4 of them failed on exact-match.
+   - Fix:
+     - Raised the budget to 40 steps and ctx_limit to 64k.
+     - read_file now returns 200 lines by default (300 max).
+     - The system prompt now gives an explicit locate → reproduce → edit → verify → finish workflow.
+     - A nudge at half budget fires if no edit has been made.
+2. **The edit tool was fragile.** Exact-match `old` text often failed on indentation or copied line numbers.
+   - Fix: copied "N: " prefixes are stripped, and a unique whitespace-tolerant match is accepted.
+   - A new `replace_lines` tool replaces a line range.
+   - Edit observations now show the resulting git diff.
+3. **The guardrail over-blocked.** v1 split the command on `| ; &&` before shlex, so quoted regex alternations (`'a|b'`) and multi-line `python -c "..."` were blocked as "unparseable".
+   - Replaying all 94 v1 blocks through the v2 guardrail: 84 were false positives. Only 10 remain blocked, all `cd /home/user ...` (outside the workspace, correctly blocked).
+   - Fix: the whole command is now lexed in a quote-aware way, and segments are split only on unquoted operators. `which`, `xargs` (the inner command is checked) and `/dev/null` are now allowed.
+   - Tests cover both directions: the real v1 false positives now pass, and dangerous commands (`; rm -rf`, `| sh`, `xargs rm`, `os.system`, `python -m http.server`, ...) are still blocked.
+4. **Harness bug: env-broken PASS_TO_PASS.** v1 validation only checked FAIL_TO_PASS.
+   - Under Python 3.13, 4 of the 51 valid tasks have P2P tests that fail even with the gold patch. Examples: test_latex_Float in 15609; test_integral and test_double_integral in 23262.
+   - Those tasks were unresolvable by any agent.
+   - Fix: `eval/p2p_baseline.py` records the gold-failing P2P tests per task in data/p2p_env_broken.json. evaluate() ignores exactly those tests; the v1 rule is still reported as `resolved_v1_rule`.
+   - End-to-end sanity through the same path as agent runs (materialise → working-tree edit → recorded `git diff` → re-apply on a fresh checkout → evaluate): gold patch resolved 20/20 and empty patch 0/20 (results/sanity_e2e_v2.json).
+5. **Task difficulty.** The v2 subset was pre-registered before any v2 agent run (eval/subset.py):
+   - Validated tasks whose gold patch touches exactly 1 file and changes ≤6 lines (24 tasks qualify); 20 were sampled with random.Random(0).
+   - The gold patch is used only as size metadata. Neither the gold patch nor the FAIL_TO_PASS tests are ever shown to the agent; the agent sees only the problem statement.
+6. **NIM client fixes:**
+   - The client now logs retries (never the key).
+   - It falls back to `reasoning_content` when `content` is empty (reasoning models).
+   - It merges consecutive same-role turns and patches empty contents, because Mistral returned HTTP 400.
+   - It surfaces 4xx bodies in errors.
+   - nemotron-3-ultra hit sustained HTTP 429 on the free tier; see RESULTS.md for what that did to N.
+7. The run directory now includes the output dir name, so concurrent experiments cannot collide.
