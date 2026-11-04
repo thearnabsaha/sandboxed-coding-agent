@@ -85,6 +85,9 @@ class NvidiaNIMLLM:
     def __init__(self, model="nvidia/nemotron-3-ultra-550b-a55b", url="https://integrate.api.nvidia.com/v1/chat/completions",
                  seed=0, temperature=0.0, max_tokens=1024):
         self.model, self.url = model, url
+        # reasoning models spend completion budget on hidden reasoning; give lightning more room
+        if "lightning" in model:
+            max_tokens = max(max_tokens, 4096)
         self.params = {"seed": seed, "temperature": temperature, "max_tokens": max_tokens}
         self.calls = []
         self._t_last = 0.0
