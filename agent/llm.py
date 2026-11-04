@@ -83,7 +83,7 @@ class PollinationsLLM:
 class NvidiaNIMLLM:
     """NVIDIA NIM free tier (OpenAI-compatible). Key read from env NVIDIA_API_KEY, never logged."""
     def __init__(self, model="nvidia/nemotron-3-ultra-550b-a55b", url="https://integrate.api.nvidia.com/v1/chat/completions",
-                 seed=0, temperature=0.0, max_tokens=2048):
+                 seed=0, temperature=0.0, max_tokens=1024):
         self.model, self.url = model, url
         self.params = {"seed": seed, "temperature": temperature, "max_tokens": max_tokens}
         self.calls = []
@@ -124,6 +124,7 @@ class NvidiaNIMLLM:
                        "prompt_chars": sum(len(m["content"]) for m in messages), "latency_s": round(time.time() - t0, 2),
                        "served_model": d.get("model"), "retries": i}
                 self.calls.append(rec)
+                import sys as _s; print(f"[nim call {len(self.calls)}] {rec['latency_s']}s ptok={rec['prompt_tokens']} ctok={rec['completion_tokens']}", file=_s.stderr, flush=True)
                 return content, rec
             except Exception as e:  # noqa
                 last = e
