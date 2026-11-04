@@ -37,7 +37,7 @@ def main():
                 continue
             (out / f".lock_{arm}__{iid}").touch()
             t = tasks[iid]
-            repo = ROOT / "work/runs" / f"{arm}__{iid}"
+            repo = ROOT / "work/runs" / out.name / f"{arm}__{iid}"
             materialise(t, repo)
             llm = {"pollinations": PollinationsLLM, "nim": NvidiaNIMLLM, "ollama": OllamaLLM}[a.provider](model=a.model, seed=a.seed)
             router = ToolRouter(str(repo), python_bin(), [VENV])

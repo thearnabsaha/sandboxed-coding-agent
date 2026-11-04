@@ -70,6 +70,11 @@ def evaluate(dest, task):
     s1, _ = run_tests(dest, task, f2p)
     s2, _ = run_tests(dest, task, p2p) if p2p else ({}, "")
     f2p_ok = bool(s1) and all(v == "PASSED" for v in s1.values()) and len(s1) == len(f2p)
-    p2p_ok = all(v == "PASSED" for v in s2.values())
-    return {"test_patch_applied": tp_ok, "f2p": s1, "p2p_failed": [k for k, v in s2.items() if v != "PASSED"],
-            "resolved": bool(tp_ok and f2p_ok and p2p_ok)}
+    p2p_ok_v1 = all(v == "PASSED" for v in s2.values())
+    # v2: ignore only P2P tests that also fail WITH THE GOLD PATCH in this env (data/p2p_env_broken.json)
+    bf = ROOT / "data/p2p_env_broken.json"
+    broken = set(json.loads(bf.read_text()).get(task["instance_id"], {}).get("env_broken_p2p", [])) if bf.exists() else set()
+    p2p_failed = [k for k, v in s2.items() if v != "PASSED"]
+    p2p_ok = all(k in broken for k in p2p_failed)
+    return {"test_patch_applied": tp_ok, "f2p": s1, "p2p_failed": p2p_failed, "p2p_env_broken_ignored": sorted(broken & set(p2p_failed)),
+            "resolved_v1_rule": bool(tp_ok and f2p_ok and p2p_ok_v1), "resolved": bool(tp_ok and f2p_ok and p2p_ok)}
