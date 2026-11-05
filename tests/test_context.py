@@ -35,3 +35,10 @@ def test_memory_retrieval():
     hits = ms.search("where is convert_to defined", k=1)
     assert hits and hits[0][0] == 0
     assert ms.search("convert_to", k=1, exclude_steps={0}) == []
+
+def test_parse_action_multiple_objects():
+    from agent.loop import parse_action
+    t = '{"thought": "a", "tool": "search_code", "args": {"pattern": "x"}}\n{"thought": "b", "tool": "read_file", "args": {}}'
+    assert parse_action(t)["tool"] == "search_code"
+    assert parse_action('blah {"tool": "finish", "args": {}} trailing }') ["tool"] == "finish"
+    assert parse_action("no json") is None

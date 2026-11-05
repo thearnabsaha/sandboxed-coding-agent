@@ -91,3 +91,12 @@ I diagnosed this by reading the v1 trajectories in results/runs* (gpt-oss-20b an
    - It surfaces 4xx bodies in errors.
    - nemotron-3-ultra hit sustained HTTP 429 on the free tier; see RESULTS.md for what that did to N.
 7. The run directory now includes the output dir name, so concurrent experiments cannot collide.
+
+## D11 — Action-parser fix (found during v2, 2026-11-02)
+The first v2 lightning run (15346, arm A) hit max_steps with 40 LLM calls but only 1 tool call: the model printed
+several JSON actions per reply and the greedy `\{.*\}` regex in `parse_action` then failed to decode anything.
+Fix: `json.JSONDecoder.raw_decode` from each `{`, take the first object with a `"tool"` key (+ unit test).
+This bug likely also contributed to v1's max_steps failures (cf. ReAct, Yao et al. 2023: action-format robustness).
+The aborted run is kept in results/aborted_v2_parsebug/ and is excluded from v2 numbers; all v2 runs restarted.
+Model availability: nemotron-3-ultra-550b returned HTTP 429 on every call on the free tier, so the v2 primary model
+is nvidia/nemotron-3.5-lightning-30b-a3b (NVIDIA NIM); mistral-large-4 runs best-effort with one worker.

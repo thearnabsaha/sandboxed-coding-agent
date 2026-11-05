@@ -17,17 +17,16 @@ Workflow (be efficient, the step budget is limited):
 5. Call finish. Your working-tree git diff is your submission, so aim to have an edit by the halfway point."""
 
 def parse_action(text: str):
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
-        return None
-    blob = m.group(0)
-    for cand in (blob, blob[: blob.rfind("}") + 1]):
+    """Return the FIRST JSON object containing "tool". v2 fix: models (e.g. Nemotron lightning)
+    often emit several JSON actions in one reply; the old greedy regex then failed to parse at all."""
+    dec = json.JSONDecoder()
+    for m in re.finditer(r"\{", text):
         try:
-            d = json.loads(cand)
-            if isinstance(d, dict) and "tool" in d:
-                return d
+            d, _ = dec.raw_decode(text, m.start())
         except Exception:
-            pass
+            continue
+        if isinstance(d, dict) and "tool" in d:
+            return d
     return None
 
 class Agent:
@@ -68,7 +67,7 @@ class Agent:
                 status = "context_overflow"; break
             act = parse_action(out)
             if act is None:
-                cm.add_step(Step(i, out[:1500], "invalid", "", "Could not parse a JSON action. Reply with ONE JSON object only."))
+                cm.add_step(Step(i, out[:1500], "invalid", "", "Could not parse a JSON action. Reply with ONE JSON object only: {\"thought\": ..., \"tool\": ..., \"args\": {...}}"))
                 continue
             tool, args = str(act.get("tool") or "").split(".")[-1], act.get("args") or {}
             if tool == "finish":
