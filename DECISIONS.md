@@ -119,4 +119,4 @@ Harness changes since v2:
 (1) A global cross-process rate limiter (fcntl timestamp file) allows at most one NIM request start every 3.2 s across all workers (≤18.75 req/min, retries included), because the RAG bot shares the limit. Unit test added.
 (2) Ultra max_tokens raised to 2048 (the probe truncated at 1024).
 (3) `--subset v3` reads data/v3_task_list.json.
-Prompts, tools, step budget (40) and context settings are the same as v2. The harness is frozen at tag `harness-v3-frozen`; nothing changes after it.
+Prompts, tools, step budget (40) and context settings are the same as v2. The harness is frozen at tag `harness-v3-frozen` (commit e5ae7fd); nothing changes after it.
