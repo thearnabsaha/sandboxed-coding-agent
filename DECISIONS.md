@@ -103,3 +103,8 @@ is nvidia/nemotron-3.5-lightning-30b-a3b (NVIDIA NIM); mistral-large-4 runs best
 
 ## D12: v2 run outcome
 Deadline-bounded: N=9 complete triples on nemotron-3.5-lightning. Ultra was dropped (persistent 429s); mistral-large-4 is best-effort (2 runs, excluded). Only complete paired triples are analysed. Incomplete runs stay in results/runs_v2_* for transparency. Tests: exact McNemar for resolve rates; paired bootstrap for token ratios (Efron & Tibshirani 1993); Wilson intervals (Wilson 1927).
+
+## D13: v3 pre-registered task list (committed before any v3 run)
+Rule (eval/subset_v3.py): every validated sympy task in SWE-bench Lite, ids sorted, then 30 sampled with random.Random(2026) → data/v3_task_list.json.
+There is no difficulty filter, and I did not extend to other repos, because their environments cost more to validate. Env-broken P2P tests are excluded exactly as in v2 (data/p2p_env_broken.json).
+Only complete A/B/C triples are analysed. Deadline: 06:30 IST 2026-11-03.
