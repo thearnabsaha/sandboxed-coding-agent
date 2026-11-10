@@ -100,3 +100,6 @@ This bug likely also contributed to v1's max_steps failures (cf. ReAct, Yao et a
 The aborted run is kept in results/aborted_v2_parsebug/ and is excluded from v2 numbers; all v2 runs restarted.
 Model availability: nemotron-3-ultra-550b returned HTTP 429 on every call on the free tier, so the v2 primary model
 is nvidia/nemotron-3.5-lightning-30b-a3b (NVIDIA NIM); mistral-large-4 runs best-effort with one worker.
+
+## D12: v2 run outcome
+Deadline-bounded: N=9 complete triples on nemotron-3.5-lightning. Ultra was dropped (persistent 429s); mistral-large-4 is best-effort (2 runs, excluded). Only complete paired triples are analysed. Incomplete runs stay in results/runs_v2_* for transparency. Tests: exact McNemar for resolve rates; paired bootstrap for token ratios (Efron & Tibshirani 1993); Wilson intervals (Wilson 1927).

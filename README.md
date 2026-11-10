@@ -41,3 +41,6 @@ python eval/run_experiment.py --arms A,B,C --n 20               # -> results/run
 python eval/run_experiment.py --arms A,B,C --n 20 --reverse     # optional 2nd worker from the other end
 python eval/aggregate.py                                        # -> results/summary.json, per_task.csv, table
 ```
+
+## Headline results (v2, see RESULTS.md)
+On a pre-registered 20-task SWE-bench-Lite sympy subset, with nvidia/nemotron-3.5-lightning-30b-a3b (NVIDIA NIM free tier, $0), **N=9 complete paired triples**: resolved A 1/9, B 0/9, C 1/9 (Wilson 95% CI 2–44%, 0–30%, 2–44%); no significant difference (McNemar p=1.0). Context compaction cut prompt tokens to 0.40× [0.32–0.50] of full history. v1 (before the fixes) resolved 0 tasks.
