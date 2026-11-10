@@ -108,3 +108,15 @@ Deadline-bounded: N=9 complete triples on nemotron-3.5-lightning. Ultra was drop
 Rule (eval/subset_v3.py): every validated sympy task in SWE-bench Lite, ids sorted, then 30 sampled with random.Random(2026) → data/v3_task_list.json.
 There is no difficulty filter, and I did not extend to other repos, because their environments cost more to validate. Env-broken P2P tests are excluded exactly as in v2 (data/p2p_env_broken.json).
 Only complete A/B/C triples are analysed. Deadline: 06:30 IST 2026-11-03.
+
+## D14: v3 model choice and harness changes (before the freeze)
+Availability probe on 2026-11-03 at ~00:15 IST: 2 tiny calls each (all HTTP 200), then 4 calls with a 4k-token prompt each.
+- nemotron-3-ultra-550b-a55b: 6.6–28 s per call, 4/4 OK.
+- mistral-large-4: 106–109 s per call, 2/4 timed out at 180 s.
+- lightning: 1–3 s per call.
+Ultra is now available again and is the strongest candidate, so **v3 uses nvidia/nemotron-3-ultra-550b-a55b**, with no model switch mid-run. A 4-call agent smoke test (excluded from results) ran at ~4 s per act step.
+Harness changes since v2:
+(1) A global cross-process rate limiter (fcntl timestamp file) allows at most one NIM request start every 3.2 s across all workers (≤18.75 req/min, retries included), because the RAG bot shares the limit. Unit test added.
+(2) Ultra max_tokens raised to 2048 (the probe truncated at 1024).
+(3) `--subset v3` reads data/v3_task_list.json.
+Prompts, tools, step budget (40) and context settings are the same as v2. The harness is frozen at tag `harness-v3-frozen`; nothing changes after it.

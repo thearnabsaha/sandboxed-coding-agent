@@ -80,6 +80,19 @@ class PollinationsLLM:
         raise RuntimeError(f"LLM failed after {retries} retries: {last}")
 
 
+def global_rate_limit(path="/tmp/nim_rate.lock"):
+    """Cross-process limiter (v3): at most one NIM request start per NIM_MIN_INTERVAL seconds across ALL
+    workers on the box (default 3.2 s, i.e. <=18.75 req/min incl. retries), via an fcntl-locked timestamp file."""
+    import fcntl
+    gap = float(os.environ.get("NIM_MIN_INTERVAL", "3.2"))
+    with open(path, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0); txt = f.read().strip(); last = float(txt) if txt else 0.0
+        wait = last + gap - time.time()
+        if wait > 0: time.sleep(wait)
+        f.seek(0); f.truncate(); f.write(str(time.time())); f.flush()
+        fcntl.flock(f, fcntl.LOCK_UN)
+
 class NvidiaNIMLLM:
     """NVIDIA NIM free tier (OpenAI-compatible). Key read from env NVIDIA_API_KEY, never logged."""
     def __init__(self, model="nvidia/nemotron-3-ultra-550b-a55b", url="https://integrate.api.nvidia.com/v1/chat/completions",
@@ -88,6 +101,8 @@ class NvidiaNIMLLM:
         # reasoning models spend completion budget on hidden reasoning; give lightning more room
         if "lightning" in model:
             max_tokens = max(max_tokens, 4096)
+        elif "ultra" in model:  # v3: probe showed ultra truncating at 1024 completion tokens
+            max_tokens = max(max_tokens, 2048)
         self.params = {"seed": seed, "temperature": temperature, "max_tokens": max_tokens}
         self.calls = []
         self._t_last = 0.0
@@ -109,8 +124,7 @@ class NvidiaNIMLLM:
         last = None
         for i in range(retries):
             try:
-                wait = 1.6 - (time.time() - self._t_last)  # ~37 req/min per worker ceiling
-                if wait > 0: time.sleep(wait)
+                global_rate_limit()
                 self._t_last = t0 = time.time()
                 r = requests.post(self.url, headers={"Authorization": f"Bearer {key}"},
                                   json={"model": self.model, "messages": self._clean(messages), **self.params}, timeout=300)

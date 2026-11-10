@@ -14,11 +14,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arms", default="A,B,C"); ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--max-steps", type=int, default=40); ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true"); ap.add_argument("--first-from", default=""); ap.add_argument("--subset", default="v1", choices=["v1","small"])
+    ap.add_argument("--provider", default="pollinations"); ap.add_argument("--model", default="openai"); ap.add_argument("--out", default="results/runs"); ap.add_argument("--reverse", action="store_true"); ap.add_argument("--first-from", default=""); ap.add_argument("--subset", default="v1", choices=["v1","small","v3"])
     a = ap.parse_args()
     val = json.loads((ROOT / "data/validated_tasks.json").read_text())
     import random
-    if a.subset == "small":
+    if a.subset == "v3":  # pre-registered list (D13)
+        ids = json.loads((ROOT / "data/v3_task_list.json").read_text())["tasks"][: a.n]
+    elif a.subset == "small":
         from eval.subset import small_subset
         ids = small_subset(a.n)
     else:

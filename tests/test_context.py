@@ -42,3 +42,11 @@ def test_parse_action_multiple_objects():
     assert parse_action(t)["tool"] == "search_code"
     assert parse_action('blah {"tool": "finish", "args": {}} trailing }') ["tool"] == "finish"
     assert parse_action("no json") is None
+
+def test_global_rate_limit_spacing(tmp_path, monkeypatch):
+    import time
+    from agent.llm import global_rate_limit
+    monkeypatch.setenv("NIM_MIN_INTERVAL", "0.2")
+    t = time.time()
+    for _ in range(4): global_rate_limit(str(tmp_path / "l"))
+    assert time.time() - t >= 0.6
