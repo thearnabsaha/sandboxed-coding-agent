@@ -125,3 +125,4 @@ Prompts, tools, step budget (40) and context settings are the same as v2. The ha
 The box environment reset and deleted the project's .venv (it is gitignored), which killed all 5 workers. 9 runs had finished; the runs in flight were lost.
 I recreated .venv from the same requirements.txt on the same Python 3.13.5; tests pass 17/17. The workers were restarted with identical commands. The lost in-flight runs restart from scratch.
 No harness code changed, so the freeze at harness-v3-frozen still holds.
+Post-rebuild harness check at 01:45 IST: sanity_e2e passes (gold 20/20 resolved, empty 0/20).
