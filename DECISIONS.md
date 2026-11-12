@@ -126,3 +126,9 @@ The box environment reset and deleted the project's .venv (it is gitignored), wh
 I recreated .venv from the same requirements.txt on the same Python 3.13.5; tests pass 17/17. The workers were restarted with identical commands. The lost in-flight runs restart from scratch.
 No harness code changed, so the freeze at harness-v3-frozen still holds.
 Post-rebuild harness check at 01:45 IST: sanity_e2e passes (gold 20/20 resolved, empty 0/20).
+
+## D16: second box reset and deadline extension
+The box reset again at ~13:31 IST on 2026-11-03: .venv was deleted and all workers died. 11 v3 runs had finished.
+The 06:30 IST deadline passed during the outage with the runs incomplete. They lost ~12 h to the reset, not to model behaviour, so the deadline is extended to **20:00 IST 2026-11-03** (approved via cv editor).
+I added scripts/bootstrap_env.sh, a one-command rebuild of .venv from requirements.txt. The .venv path is fixed by the frozen eval code, so it stays at ROOT/.venv.
+The harness is unchanged: `git diff harness-v3-frozen -- agent eval` is empty. The 5 workers were restarted with identical commands, and in-flight runs restart from scratch.
