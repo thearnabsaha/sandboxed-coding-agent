@@ -132,3 +132,9 @@ The box reset again at ~13:31 IST on 2026-11-03: .venv was deleted and all worke
 The 06:30 IST deadline passed during the outage with the runs incomplete. They lost ~12 h to the reset, not to model behaviour, so the deadline is extended to **20:00 IST 2026-11-03** (approved via cv editor).
 I added scripts/bootstrap_env.sh, a one-command rebuild of .venv from requirements.txt. The .venv path is fixed by the frozen eval code, so it stays at ROOT/.venv.
 The harness is unchanged: `git diff harness-v3-frozen -- agent eval` is empty. The 5 workers were restarted with identical commands, and in-flight runs restart from scratch.
+
+## D17: llm_error policy (pre-registered 2026-11-03 15:29 IST, before final analysis)
+- Runs that end in `llm_error` (all 429 retries used up) are infrastructure failures, not agent failures.
+- **Primary analysis:** all complete A/B/C triples, with llm_error counted as unresolved.
+- **Sensitivity analysis:** only triples where no arm had an llm_error.
+- **Re-queue:** if workers are idle while a run has ended in llm_error, that exact run may be re-queued once. It uses the same frozen code and the same model. The original JSON moves to results/runs_v3_ultra/requeued/, and every re-queue is listed here.
