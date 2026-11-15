@@ -138,3 +138,11 @@ The harness is unchanged: `git diff harness-v3-frozen -- agent eval` is empty. T
 - **Primary analysis:** all complete A/B/C triples, with llm_error counted as unresolved.
 - **Sensitivity analysis:** only triples where no arm had an llm_error.
 - **Re-queue:** if workers are idle while a run has ended in llm_error, that exact run may be re-queued once. It uses the same frozen code and the same model. The original JSON moves to results/runs_v3_ultra/requeued/, and every re-queue is listed here.
+
+## D18: v3 final outcome (2026-11-03 20:00 IST)
+- Workers were stopped at the 20:00 IST cutoff with 69 of 90 runs finished, giving 22 complete triples. The harness was unchanged throughout.
+- **llm_error definition:** a run counts as llm_error when its final attempt is llm_error; there were 4 such runs. Two C runs had an earlier attempt end in llm_error and finished unresolved. They count as unresolved, as D17 sets out.
+- **Primary result:** A 11/22, B 9/22, C 9/22; McNemar p = 0.5 / 1.0 / 0.625.
+- **Sensitivity (18 triples):** A 10/18, B 9/18, C 9/18.
+- **Conclusion:** no measurable resolve-rate effect. Compaction gives a robust token reduction to about 0.5×. Reflection costs more tokens for no gain.
+- **Re-queues:** none were done.

@@ -86,3 +86,59 @@ The resolved task is sympy__sympy-24213: A (still at max_steps, but its diff pas
 - The robust finding is cost: compaction (B) cuts prompt tokens to **0.40×** of the baseline [0.32, 0.50] on the same tasks. Reflexion (C) roughly doubles B's tokens (2.11×) by retrying.
 - Most failures still end at max_steps (23/27 runs), often after malformed JSON or shell quoting from a 3B-active model.
 - Limitations: free-tier 429s throttled the runs (about 40–60% of calls were retried); N=9 instead of 20; one model; sympy only; Python 3.13 instead of the original environments.
+
+# v3 results (2026-11-03): nemotron-3-ultra, pre-registered 30-task sympy subset
+
+- **Model and provider:** `nvidia/nemotron-3-ultra-550b-a55b` on the NVIDIA NIM free tier. One model for the whole run, with no switch.
+- **Harness:** frozen at tag `harness-v3-frozen` (D14).
+- **Tasks:** 30 pre-registered SWE-bench Lite sympy tasks (D13, `data/v3_task_list.json`).
+- **Arms:** A = full history, B = compaction, C = compaction + reflection.
+- **Stopping rule:** workers were stopped at the 20:00 IST cutoff (D16). Only complete paired triples are analysed.
+- **Output:** 69 of 90 runs finished (23 per arm), giving **N = 22 complete triples** (target was 30).
+- **Statistics:** Wilson 95% CIs; exact McNemar; paired prompt-token ratios with a bootstrap 95% CI (2000 resamples, seed 0).
+- **Output files:** `results/v3_primary.md`, `results/v3_sensitivity.md`, `results/v3_per_task.md`, `results/summary_runs_v3_ultra*.json`.
+
+## Primary: all 22 complete triples, llm_error counted as unresolved (D17)
+
+| Arm | N | Resolved | Rate [Wilson 95%] | Mean prompt tok/task | Mean completion tok | Mean LLM calls | Guardrail blocks |
+|---|---|---|---|---|---|---|---|
+| A full history | 22 | 11 | 50% [31-69%] | 478,432 | 13,708 | 34.8 | 23 |
+| B compaction | 22 | 9 | 41% [23-61%] | 167,323 | 11,049 | 32.9 | 16 |
+| C compaction + reflection | 22 | 9 | 41% [23-61%] | 302,781 | 19,367 | 56.1 | 43 |
+
+| Pair | Discordant | Exact McNemar p | Mean prompt-token ratio [95% bootstrap CI] |
+|---|---|---|---|
+| B vs A | B-only 0, A-only 2 | 0.50 | 0.494 [0.356, 0.684] |
+| C vs B | C-only 1, B-only 1 | 1.00 | 2.482 [1.436, 3.918] |
+| C vs A | C-only 1, A-only 3 | 0.625 | 0.895 [0.574, 1.333] |
+
+## Sensitivity: the 18 triples with no llm_error run
+
+| Arm | Resolved | Rate [Wilson 95%] | Mean prompt tok/task | Guardrail blocks |
+|---|---|---|---|---|
+| A | 10/18 | 56% [34-75%] | 414,397 | 20 |
+| B | 9/18 | 50% [29-71%] | 172,412 | 15 |
+| C | 9/18 | 50% [29-71%] | 272,813 | 27 |
+
+| Pair | Discordant | McNemar p | Token ratio [95% CI] |
+|---|---|---|---|
+| B vs A | 0 / 1 | 1.00 | 0.556 [0.404, 0.770] |
+| C vs B | 1 / 1 | 1.00 | 1.569 [1.273, 1.855] |
+| C vs A | 1 / 2 | 1.00 | 0.947 [0.562, 1.505] |
+
+The per-task outcomes are in `results/v3_per_task.md`. Two tasks without a complete triple are excluded: 22005 (A only) and 22714 (B and C only).
+
+## Reading
+
+- **Resolve rate:** none of the arms differs significantly (all McNemar p ≥ 0.5). The arms disagree on only 4 of the 22 tasks, and on 18 tasks all three arms give the same outcome. This is a null result at this N.
+- **Compaction (B):** cuts prompt tokens per task to about half of full history. The ratio CI excludes 1 in both analyses. In the primary analysis B resolved 2 fewer tasks than A, but that difference is not significant.
+- **Reflection (C):** adds 1.6–2.5× tokens over B for no measurable gain in resolve rate. It also triggers the most guardrail blocks, because its retry attempts run more commands.
+- **Compared with v2** (lightning, N = 9, 0–11% resolved): ultra resolves about 40–56% of these tasks. The task subsets differ, so this is not a controlled comparison.
+
+## Limitations
+
+- **N is below target:** 22 complete triples instead of 30. Rate CIs are about ±20 points, so only large effects would be detectable.
+- **Two box resets** (01:37 and ~13:31 IST) killed the workers. Runs in progress were restarted from scratch (D15, D16), which cost about 12 hours.
+- **Constant NIM 429s:** throughput was about 3 complete triples per hour under a total limit of about 20 requests per minute. Wall-clock times are dominated by backoff and are not comparable between arms.
+- **llm_error runs:** 4 runs ended in llm_error after using up their retries (A/15346, B/16106, B/18057, C/18698). Two more C runs (16281, 20049) hit llm_error in an earlier attempt, then finished a later attempt unresolved. None were re-queued, because the workers were never idle (D17).
+- **Scope:** one model (nemotron-3-ultra), one seed, sympy tasks only on Python 3.13, and an evaluator built on our own harness rather than the official SWE-bench Docker.

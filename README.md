@@ -42,5 +42,11 @@ python eval/run_experiment.py --arms A,B,C --n 20 --reverse     # optional 2nd w
 python eval/aggregate.py                                        # -> results/summary.json, per_task.csv, table
 ```
 
-## Headline results (v2, see RESULTS.md)
+## Headline results (v3, see RESULTS.md)
+These results use nvidia/nemotron-3-ultra-550b-a55b (NVIDIA NIM free tier) on 22 complete paired triples from a pre-registered 30-task SWE-bench Lite sympy subset.
+- **Resolved:** full history 11/22 (50% [31-69%]), compaction 9/22 (41%), compaction + reflection 9/22 (41%). All exact McNemar p ≥ 0.5, so this is a null result.
+- **Tokens:** compaction cuts prompt tokens per task to 0.49× [0.36, 0.68] of full history. Reflection costs 2.5× [1.4, 3.9] more than compaction alone.
+- **Sensitivity:** excluding infrastructure-error runs (18 triples) gives the same conclusions.
+
+## Earlier results (v2, see RESULTS.md)
 On a pre-registered 20-task SWE-bench-Lite sympy subset, with nvidia/nemotron-3.5-lightning-30b-a3b (NVIDIA NIM free tier, $0), **N=9 complete paired triples**: resolved A 1/9, B 0/9, C 1/9 (Wilson 95% CI 2–44%, 0–30%, 2–44%); no significant difference (McNemar p=1.0). Context compaction cut prompt tokens to 0.40× [0.32–0.50] of full history. v1 (before the fixes) resolved 0 tasks.
