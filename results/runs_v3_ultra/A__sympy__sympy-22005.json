@@ -1,0 +1,439 @@
+{
+ "instance_id": "sympy__sympy-22005",
+ "arm": "A",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b",
+ "provider": "nim",
+ "served_models": [
+  "nvidia/nemotron-3-ultra-550b-a55b"
+ ],
+ "seed": 0,
+ "max_steps": 40,
+ "attempts": [
+  {
+   "status": "finished",
+   "steps": 17,
+   "visible_ok": null,
+   "feedback": ""
+  }
+ ],
+ "reflections": [],
+ "wall_s": 1124.4,
+ "llm_calls": 19,
+ "prompt_tokens": 112198,
+ "completion_tokens": 7150,
+ "prompt_chars": 348281,
+ "max_prompt_tokens": 10640,
+ "blocked_commands": [],
+ "n_blocked": 0,
+ "allowed_commands": 12,
+ "error": null,
+ "patch": "diff --git a/sympy/solvers/polysys.py b/sympy/solvers/polysys.py\nindex b9809fd..c240ab9 100644\n--- a/sympy/solvers/polysys.py\n+++ b/sympy/solvers/polysys.py\n@@ -257,7 +257,13 @@ def _solve_reduced_system(system, gens, entry=False):\n             return []\n \n         if len(basis) == 1:\n-            return [(zero,) for zero in zeros]\n+            if len(gens) == 1:\n+                return [(zero,) for zero in zeros]\n+            else:\n+                raise NotImplementedError(filldedent('''\n+                    only zero-dimensional systems supported\n+                    (finite number of solutions)\n+                    '''))\n \n         solutions = []\n \ndiff --git a/sympy/solvers/tests/test_polysys.py b/sympy/solvers/tests/test_polysys.py\nindex 58419f8..a3ca98e 100644\n--- a/sympy/solvers/tests/test_polysys.py\n+++ b/sympy/solvers/tests/test_polysys.py\n@@ -48,6 +48,10 @@ def test_solve_poly_system():\n     raises(NotImplementedError, lambda: solve_poly_system(\n         [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n     raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        [Poly(x - 1, x, y)], (x, y)))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        [Poly(y - 1, x, y)], (x, y)))\n \n \n def test_solve_biquadratic():\n",
+ "eval": {
+  "test_patch_applied": false,
+  "f2p": {
+   "test_solve_poly_system": "PASSED"
+  },
+  "p2p_failed": [],
+  "p2p_env_broken_ignored": [],
+  "resolved_v1_rule": false,
+  "resolved": false
+ },
+ "resolved": false,
+ "cost_usd": 0.0,
+ "trace": [
+  {
+   "kind": "plan",
+   "usage": {
+    "prompt_tokens": 662,
+    "completion_tokens": 1210,
+    "prompt_chars": 1756,
+    "latency_s": 28.78,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 3,
+    "kind": "plan"
+   },
+   "output": "1. **Locate the relevant code**: Open `sympy/solvers/polysys.py` and search for `_solve_reduced_system` (or the string \"univariate\") to find where the Groebner basis is processed and the univariate polynomial check occurs.\n\n2. **Analyze the bug**: The condition `if len(univariate) == 1:` incorrectly assumes a single univariate polynomial is sufficient to solve the system, even when multiple variables (`gens`) are present. This leads to returning a partial solution for an underdetermined (infinite) system.\n\n3. **Apply the fix**: Modify the condition to `if len(univariate) == 1 and len(gens) == 1:` so the univariate shortcut is only used for a single-variable system, ensuring zero-dimensional (finite) solutions.\n\n4. **Add regression tests**: In `sympy/solvers/tests/test_polysys.py`, add test cases that call `solve_poly_system` with polynomials like `Poly(x-1, x, y)` and `Poly(y-1, x, y)` and assert they raise `NotImplementedError`.\n\n5. **Verify the fix**: Run the test suite for `test_polysys.py` (e.g., `pytest sympy/solvers/tests/test_polysys.py`) to confirm the new tests pass and existing tests are not broken."
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 1424,
+    "completion_tokens": 101,
+    "prompt_chars": 4613,
+    "latency_s": 2.64,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 1,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"First, I need to locate the relevant code in polysys.py to understand the current implementation and apply the fix.\", \"tool\": \"read_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"start\": 230, \"end\": 260}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "read_file",
+   "args": {
+    "path": "sympy/solvers/polysys.py",
+    "start": 230,
+    "end": 260
+   },
+   "obs": "sympy/solvers/polysys.py (394 lines)\n230:             zeros = list(roots(system[0], gens[-1]).keys())\n231:             return [(zero,) for zero in zeros]\n232: \n233:         basis = groebner(system, gens, polys=True)\n234: \n235:         if len(basis) == 1 and basis[0].is_ground:\n236:             if not entry:\n237:                 return []\n238:             else:\n239:                 return None\n240: \n241:         univariate = list(filter(_is_univariate, basis))\n242: \n243:         if len(univariate) == 1:\n244:             f = univariate.pop()\n245:         else:\n246:             raise NotImplementedError(filldedent('''\n247:                 only zero-dimensional systems supported\n248:                 (finite number of solutions)\n249:                 '''))\n250: \n251:         gens = f.gens\n252:         gen = gens[-1]\n253: \n254:         zeros = list(roots(f.ltrim(gen)).keys())\n255: \n256:         if not zeros:\n257:             return []\n258: \n259:         if len(basis) == 1:\n260:             return [(zero,) for zero in zeros]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 1859,
+    "completion_tokens": 261,
+    "prompt_chars": 5890,
+    "latency_s": 5.52,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 6,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"I can see the relevant code. The issue is at line 243 where it checks `if len(univariate) == 1:` but it should also check that `len(gens) == 1` to ensure it's a zero-dimensional system. Let me apply the fix.\", \"tool\": \"edit_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"old\": \"        univariate = list(filter(_is_univariate, basis))\\n\\n        if len(univariate) == 1:\\n            f = univariate.pop()\", \"new\": \"        univariate = list(filter(_is_univariate, basis))\\n\\n        if len(univariate) == 1 and len(gens) == 1:\\n            f = univariate.pop()\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "edit_file",
+   "args": {
+    "path": "sympy/solvers/polysys.py",
+    "old": "        univariate = list(filter(_is_univariate, basis))\n\n        if len(univariate) == 1:\n            f = univariate.pop()",
+    "new": "        univariate = list(filter(_is_univariate, basis))\n\n        if len(univariate) == 1 and len(gens) == 1:\n            f = univariate.pop()"
+   },
+   "obs": "edit applied.\ndiff --git a/sympy/solvers/polysys.py b/sympy/solvers/polysys.py\nindex b9809fd..674322d 100644\n--- a/sympy/solvers/polysys.py\n+++ b/sympy/solvers/polysys.py\n@@ -240,7 +240,7 @@ def _solve_reduced_system(system, gens, entry=False):\n \n         univariate = list(filter(_is_univariate, basis))\n \n-        if len(univariate) == 1:\n+        if len(univariate) == 1 and len(gens) == 1:\n             f = univariate.pop()\n         else:\n             raise NotImplementedError(filldedent('''\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 2231,
+    "completion_tokens": 107,
+    "prompt_chars": 7000,
+    "latency_s": 3.11,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The fix has been applied to polysys.py. Now I need to add the regression tests to test_polysys.py as shown in the diff.\", \"tool\": \"read_file\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\", \"start\": 40, \"end\": 60}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "read_file",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py",
+    "start": 40,
+    "end": 60
+   },
+   "obs": "sympy/solvers/tests/test_polysys.py (135 lines)\n40:     assert solve_poly_system([Poly(x**2 - y**2), Poly(x - 1)]) == solution\n41:     assert solve_poly_system([x**2 - y**2, x - 1], x, y) == solution\n42:     assert solve_poly_system([x**2 - y**2, x - 1]) == solution\n43: \n44:     assert solve_poly_system(\n45:         [x + x*y - 3, y + x*y - 4], x, y) == [(-3, -2), (1, 2)]\n46: \n47:     raises(NotImplementedError, lambda: solve_poly_system([x**3 - y**3], x, y))\n48:     raises(NotImplementedError, lambda: solve_poly_system(\n49:         [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n50:     raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n51: \n52: \n53: def test_solve_biquadratic():\n54:     x0, y0, x1, y1, r = symbols('x0 y0 x1 y1 r')\n55: \n56:     f_1 = (x - 1)**2 + (y - 1)**2 - r**2\n57:     f_2 = (x - 2)**2 + (y - 2)**2 - r**2\n58:     s = sqrt(2*r**2 - 1)\n59:     a = (3 - s)/2\n60:     b = (3 + s)/2"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 2751,
+    "completion_tokens": 373,
+    "prompt_chars": 8178,
+    "latency_s": 6.11,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"I need to add the regression tests after the existing raises tests. I'll add the two new test cases for Poly(x-1, x, y) and Poly(y-1, x, y).\", \"tool\": \"edit_file\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\", \"old\": \"    raises(NotImplementedError, lambda: solve_poly_system([x**3 - y**3], x, y))\\n    raises(NotImplementedError, lambda: solve_poly_system(\\n        [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\\n    raises(PolynomialError, lambda: solve_poly_system([1/x], x))\", \"new\": \"    raises(NotImplementedError, lambda: solve_poly_system([x**3 - y**3], x, y))\\n    raises(NotImplementedError, lambda: solve_poly_system(\\n        [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\\n    raises(PolynomialError, lambda: solve_poly_system([1/x], x))\\n    raises(NotImplementedError, lambda: solve_poly_system(\\n        Poly(x - 1, x, y), (x, y)))\\n    raises(NotImplementedError, lambda: solve_poly_system(\\n        Poly(y - 1, x, y), (x, y)))\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "edit_file",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py",
+    "old": "    raises(NotImplementedError, lambda: solve_poly_system([x**3 - y**3], x, y))\n    raises(NotImplementedError, lambda: solve_poly_system(\n        [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n    raises(PolynomialError, lambda: solve_poly_system([1/x], x))",
+    "new": "    raises(NotImplementedError, lambda: solve_poly_system([x**3 - y**3], x, y))\n    raises(NotImplementedError, lambda: solve_poly_system(\n        [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n    raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n    raises(NotImplementedError, lambda: solve_poly_system(\n        Poly(x - 1, x, y), (x, y)))\n    raises(NotImplementedError, lambda: solve_poly_system(\n        Poly(y - 1, x, y), (x, y)))"
+   },
+   "obs": "edit applied.\ndiff --git a/sympy/solvers/polysys.py b/sympy/solvers/polysys.py\nindex b9809fd..674322d 100644\n--- a/sympy/solvers/polysys.py\n+++ b/sympy/solvers/polysys.py\n@@ -240,7 +240,7 @@ def _solve_reduced_system(system, gens, entry=False):\n \n         univariate = list(filter(_is_univariate, basis))\n \n-        if len(univariate) == 1:\n+        if len(univariate) == 1 and len(gens) == 1:\n             f = univariate.pop()\n         else:\n             raise NotImplementedError(filldedent('''\ndiff --git a/sympy/solvers/tests/test_polysys.py b/sympy/solvers/tests/test_polysys.py\nindex 58419f8..9e674a6 100644\n--- a/sympy/solvers/tests/test_polysys.py\n+++ b/sympy/solvers/tests/test_polysys.py\n@@ -48,6 +48,10 @@ def test_solve_poly_system():\n     raises(NotImplementedError, lambda: solve_poly_system(\n         [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n     raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        Poly(x - 1, x, y), (x, y)))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        Poly(y - 1, x, y), (x, y)))\n \n \n def test_solve_biquadratic():\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 3551,
+    "completion_tokens": 97,
+    "prompt_chars": 10344,
+    "latency_s": 9.93,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"Now I need to verify the fix by running the tests for test_polysys.py to ensure the new tests pass and existing tests are not broken.\", \"tool\": \"run_tests\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_tests",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py"
+   },
+   "obs": "F\n=================================== FAILURES ===================================\n____________________________ test_solve_poly_system ____________________________\nsympy/solvers/tests/test_polysys.py:20: in test_solve_poly_system\n    assert solve_poly_system([2*x - 3, y*Rational(3, 2) - 2*x, z - 5*y], x, y, z) == \\\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsympy/solvers/polysys.py:63: in solve_poly_system\n    return solve_generic(polys, opt)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\nsympy/solvers/polysys.py:285: in solve_generic\n    result = _solve_reduced_system(polys, opt.gens, entry=True)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsympy/solvers/polysys.py:246: in _solve_reduced_system\n    raise NotImplementedError(filldedent('''\nE   NotImplementedError: \nE   only zero-dimensional systems supported (finite number of solutions)\n=============================== warnings summary ===============================\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35: DeprecationWarning: mpnumeric is deprecated\n    warnings.warn(f\"{name} is deprecated\", DeprecationWarning)\n\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4: DeprecationWarning: the rational private module is deprecated\n    warnings.warn(\"the rational private module is deprecated\",\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n                                DO *NOT* COMMIT!                                \n=========================== short test summary info ============================\nFAILED s"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 4274,
+    "completion_tokens": 550,
+    "prompt_chars": 12785,
+    "latency_s": 15.99,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The fix is too restrictive. The test case has 3 equations and 3 variables (zero-dimensional system), but the condition `len(gens) == 1` prevents it from being solved. I need to understand the logic better - the check should be whether the system is zero-dimensional (has a univariate polynomial for each variable), not just whether there's only one variable. Let me examine the code more to understand the proper fix.\", \"tool\": \"read_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"start\": 230, \"end\": 280}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "read_file",
+   "args": {
+    "path": "sympy/solvers/polysys.py",
+    "start": 230,
+    "end": 280
+   },
+   "obs": "sympy/solvers/polysys.py (394 lines)\n230:             zeros = list(roots(system[0], gens[-1]).keys())\n231:             return [(zero,) for zero in zeros]\n232: \n233:         basis = groebner(system, gens, polys=True)\n234: \n235:         if len(basis) == 1 and basis[0].is_ground:\n236:             if not entry:\n237:                 return []\n238:             else:\n239:                 return None\n240: \n241:         univariate = list(filter(_is_univariate, basis))\n242: \n243:         if len(univariate) == 1 and len(gens) == 1:\n244:             f = univariate.pop()\n245:         else:\n246:             raise NotImplementedError(filldedent('''\n247:                 only zero-dimensional systems supported\n248:                 (finite number of solutions)\n249:                 '''))\n250: \n251:         gens = f.gens\n252:         gen = gens[-1]\n253: \n254:         zeros = list(roots(f.ltrim(gen)).keys())\n255: \n256:         if not zeros:\n257:             return []\n258: \n259:         if len(basis) == 1:\n260:             return [(zero,) for zero in zeros]\n261: \n262:         solutions = []\n263: \n264:         for zero in zeros:\n265:             new_system = []\n266:             new_gens = gens[:-1]\n267: \n268:             for b in basis[:-1]:\n269:                 eq = _subs_root(b, gen, zero)\n270: \n271:                 if eq is not S.Zero:\n272:                     new_system.append(eq)\n273: \n274:             for solution in _solve_reduced_system(new_system, new_gens):\n275:                 solutions.append(solution + (zero,))\n276: \n277:         if solutions and len(solutions[0]) != len(gens):\n278:             raise NotImplementedError(filldedent('''\n279:                 only zero-dimensional systems supported\n280:                 (finite number of solutions)"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 5004,
+    "completion_tokens": 2048,
+    "prompt_chars": 15095,
+    "latency_s": 31.55,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The fix is too restrictive. The condition `len(univariate) == 1 and len(gens) == 1` breaks legitimate zero-dimensional systems with multiple variables (like the triangular system with 3 equations and 3 variables). The issue is that for a triangular system, there's only one univariate polynomial (in the first variable), but the system is still zero-dimensional. The real problem is at line 259-260 where `len(basis) == 1` returns early without checking if there are other free variables. I need to fix the early return condition instead.\", \"tool\": \"edit_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"old\": \"        univariate = list(filter(_is_univariate, basis))\\n\\n        if len(univariate) == 1 and len(gens) == 1:\\n            f = univariate.pop()\\n        else:\\n            raise NotImplementedError(filldedent('''\\n                only zero-dimensional systems supported\\n                (finite number of solutions)\\n                '''))\", \"new\": \"        univariate = list(filter(_is_univariate, basis))\\n\\n        if len(univariate) == 1:\\n            f = univariate.pop()\\n        else:\\n           "
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 5325,
+    "completion_tokens": 119,
+    "prompt_chars": 16358,
+    "latency_s": 4.2,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 1,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The edit failed because I didn't include the full old text. Let me read the file again and make a proper edit to revert the change and instead fix the early return condition at line 259-260.\", \"tool\": \"read_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"start\": 240, \"end\": 280}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "read_file",
+   "args": {
+    "path": "sympy/solvers/polysys.py",
+    "start": 240,
+    "end": 280
+   },
+   "obs": "sympy/solvers/polysys.py (394 lines)\n240: \n241:         univariate = list(filter(_is_univariate, basis))\n242: \n243:         if len(univariate) == 1 and len(gens) == 1:\n244:             f = univariate.pop()\n245:         else:\n246:             raise NotImplementedError(filldedent('''\n247:                 only zero-dimensional systems supported\n248:                 (finite number of solutions)\n249:                 '''))\n250: \n251:         gens = f.gens\n252:         gen = gens[-1]\n253: \n254:         zeros = list(roots(f.ltrim(gen)).keys())\n255: \n256:         if not zeros:\n257:             return []\n258: \n259:         if len(basis) == 1:\n260:             return [(zero,) for zero in zeros]\n261: \n262:         solutions = []\n263: \n264:         for zero in zeros:\n265:             new_system = []\n266:             new_gens = gens[:-1]\n267: \n268:             for b in basis[:-1]:\n269:                 eq = _subs_root(b, gen, zero)\n270: \n271:                 if eq is not S.Zero:\n272:                     new_system.append(eq)\n273: \n274:             for solution in _solve_reduced_system(new_system, new_gens):\n275:                 solutions.append(solution + (zero,))\n276: \n277:         if solutions and len(solutions[0]) != len(gens):\n278:             raise NotImplementedError(filldedent('''\n279:                 only zero-dimensional systems supported\n280:                 (finite number of solutions)"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 5895,
+    "completion_tokens": 362,
+    "prompt_chars": 18082,
+    "latency_s": 5.41,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"I need to revert the change at line 243 and instead fix the early return at line 259-260. The issue is that when `len(basis) == 1`, it returns early without checking if there are other free variables. The fix should check if the number of variables in the solution matches the number of generators.\", \"tool\": \"edit_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"old\": \"        univariate = list(filter(_is_univariate, basis))\\n\\n        if len(univariate) == 1 and len(gens) == 1:\\n            f = univariate.pop()\\n        else:\\n            raise NotImplementedError(filldedent('''\\n                only zero-dimensional systems supported\\n                (finite number of solutions)\\n                '''))\", \"new\": \"        univariate = list(filter(_is_univariate, basis))\\n\\n        if len(univariate) == 1:\\n            f = univariate.pop()\\n        else:\\n            raise NotImplementedError(filldedent('''\\n                only zero-dimensional systems supported\\n                (finite number of solutions)\\n                '''))\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "edit_file",
+   "args": {
+    "path": "sympy/solvers/polysys.py",
+    "old": "        univariate = list(filter(_is_univariate, basis))\n\n        if len(univariate) == 1 and len(gens) == 1:\n            f = univariate.pop()\n        else:\n            raise NotImplementedError(filldedent('''\n                only zero-dimensional systems supported\n                (finite number of solutions)\n                '''))",
+    "new": "        univariate = list(filter(_is_univariate, basis))\n\n        if len(univariate) == 1:\n            f = univariate.pop()\n        else:\n            raise NotImplementedError(filldedent('''\n                only zero-dimensional systems supported\n                (finite number of solutions)\n                '''))"
+   },
+   "obs": "edit applied.\ndiff --git a/sympy/solvers/tests/test_polysys.py b/sympy/solvers/tests/test_polysys.py\nindex 58419f8..9e674a6 100644\n--- a/sympy/solvers/tests/test_polysys.py\n+++ b/sympy/solvers/tests/test_polysys.py\n@@ -48,6 +48,10 @@ def test_solve_poly_system():\n     raises(NotImplementedError, lambda: solve_poly_system(\n         [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n     raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        Poly(x - 1, x, y), (x, y)))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        Poly(y - 1, x, y), (x, y)))\n \n \n def test_solve_biquadratic():\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 6434,
+    "completion_tokens": 294,
+    "prompt_chars": 19853,
+    "latency_s": 4.57,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"Now I need to fix the early return at line 259-260. The issue is that when `len(basis) == 1`, it returns `[(zero,) for zero in zeros]` but this only works if there's only one variable. If there are multiple variables, this returns an incomplete solution. I need to add a check to ensure the solution has the right number of variables.\", \"tool\": \"edit_file\", \"args\": {\"path\": \"sympy/solvers/polysys.py\", \"old\": \"        if len(basis) == 1:\\n            return [(zero,) for zero in zeros]\", \"new\": \"        if len(basis) == 1:\\n            if len(gens) == 1:\\n                return [(zero,) for zero in zeros]\\n            else:\\n                raise NotImplementedError(filldedent('''\\n                    only zero-dimensional systems supported\\n                    (finite number of solutions)\\n                    '''))\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "edit_file",
+   "args": {
+    "path": "sympy/solvers/polysys.py",
+    "old": "        if len(basis) == 1:\n            return [(zero,) for zero in zeros]",
+    "new": "        if len(basis) == 1:\n            if len(gens) == 1:\n                return [(zero,) for zero in zeros]\n            else:\n                raise NotImplementedError(filldedent('''\n                    only zero-dimensional systems supported\n                    (finite number of solutions)\n                    '''))"
+   },
+   "obs": "edit applied.\ndiff --git a/sympy/solvers/polysys.py b/sympy/solvers/polysys.py\nindex b9809fd..c240ab9 100644\n--- a/sympy/solvers/polysys.py\n+++ b/sympy/solvers/polysys.py\n@@ -257,7 +257,13 @@ def _solve_reduced_system(system, gens, entry=False):\n             return []\n \n         if len(basis) == 1:\n-            return [(zero,) for zero in zeros]\n+            if len(gens) == 1:\n+                return [(zero,) for zero in zeros]\n+            else:\n+                raise NotImplementedError(filldedent('''\n+                    only zero-dimensional systems supported\n+                    (finite number of solutions)\n+                    '''))\n \n         solutions = []\n \ndiff --git a/sympy/solvers/tests/test_polysys.py b/sympy/solvers/tests/test_polysys.py\nindex 58419f8..9e674a6 100644\n--- a/sympy/solvers/tests/test_polysys.py\n+++ b/sympy/solvers/tests/test_polysys.py\n@@ -48,6 +48,10 @@ def test_solve_poly_system():\n     raises(NotImplementedError, lambda: solve_poly_system(\n         [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n     raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        Poly(x - 1, x, y), (x, y)))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        Poly(y - 1, x, y), (x, y)))\n \n \n def test_solve_biquadratic():\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 7129,
+    "completion_tokens": 63,
+    "prompt_chars": 22061,
+    "latency_s": 2.45,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 2,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"Now let me run the tests again to verify the fix works correctly.\", \"tool\": \"run_tests\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_tests",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py"
+   },
+   "obs": "F\n=================================== FAILURES ===================================\n____________________________ test_solve_poly_system ____________________________\nsympy/solvers/tests/test_polysys.py:51: in test_solve_poly_system\n    raises(NotImplementedError, lambda: solve_poly_system(\nsympy/solvers/tests/test_polysys.py:51: in <lambda>\n    raises(NotImplementedError, lambda: solve_poly_system(\nsympy/solvers/polysys.py:50: in solve_poly_system\n    polys, opt = parallel_poly_from_expr(seq, *gens, **args)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsympy/polys/polytools.py:4340: in parallel_poly_from_expr\n    return _parallel_poly_from_expr(exprs, opt)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsympy/polys/polytools.py:4347: in _parallel_poly_from_expr\n    if len(exprs) == 2:\n       ^^^^^^^^^^\nE   TypeError: object of type 'Poly' has no len()\n=============================== warnings summary ===============================\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35: DeprecationWarning: mpnumeric is deprecated\n    warnings.warn(f\"{name} is deprecated\", DeprecationWarning)\n\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4: DeprecationWarning: the rational private module is deprecated\n    warnings.warn(\"the rational private module is deprecated\",\n\nsympy/solvers/tests/test_polysys.py: 93 warnings\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/libmp/libintmath.py:75: DeprecationWarning: bitcount function is deprecated\n    warnings.warn(\"bitcount function is deprecated\",\n\n-- Doc"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 7881,
+    "completion_tokens": 279,
+    "prompt_chars": 24672,
+    "latency_s": 5.36,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 2,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The test is failing because the test case passes a single Poly object instead of a list. The solve_poly_system function expects a sequence. I need to fix the test cases to pass a list containing the Poly object.\", \"tool\": \"edit_file\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\", \"old\": \"    raises(NotImplementedError, lambda: solve_poly_system(\\n        Poly(x - 1, x, y), (x, y)))\\n    raises(NotImplementedError, lambda: solve_poly_system(\\n        Poly(y - 1, x, y), (x, y)))\", \"new\": \"    raises(NotImplementedError, lambda: solve_poly_system(\\n        [Poly(x - 1, x, y)], (x, y)))\\n    raises(NotImplementedError, lambda: solve_poly_system(\\n        [Poly(y - 1, x, y)], (x, y)))\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "edit_file",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py",
+    "old": "    raises(NotImplementedError, lambda: solve_poly_system(\n        Poly(x - 1, x, y), (x, y)))\n    raises(NotImplementedError, lambda: solve_poly_system(\n        Poly(y - 1, x, y), (x, y)))",
+    "new": "    raises(NotImplementedError, lambda: solve_poly_system(\n        [Poly(x - 1, x, y)], (x, y)))\n    raises(NotImplementedError, lambda: solve_poly_system(\n        [Poly(y - 1, x, y)], (x, y)))"
+   },
+   "obs": "edit applied.\ndiff --git a/sympy/solvers/polysys.py b/sympy/solvers/polysys.py\nindex b9809fd..c240ab9 100644\n--- a/sympy/solvers/polysys.py\n+++ b/sympy/solvers/polysys.py\n@@ -257,7 +257,13 @@ def _solve_reduced_system(system, gens, entry=False):\n             return []\n \n         if len(basis) == 1:\n-            return [(zero,) for zero in zeros]\n+            if len(gens) == 1:\n+                return [(zero,) for zero in zeros]\n+            else:\n+                raise NotImplementedError(filldedent('''\n+                    only zero-dimensional systems supported\n+                    (finite number of solutions)\n+                    '''))\n \n         solutions = []\n \ndiff --git a/sympy/solvers/tests/test_polysys.py b/sympy/solvers/tests/test_polysys.py\nindex 58419f8..a3ca98e 100644\n--- a/sympy/solvers/tests/test_polysys.py\n+++ b/sympy/solvers/tests/test_polysys.py\n@@ -48,6 +48,10 @@ def test_solve_poly_system():\n     raises(NotImplementedError, lambda: solve_poly_system(\n         [z, -2*x*y**2 + x + y**2*z, y**2*(-z - 4) + 2]))\n     raises(PolynomialError, lambda: solve_poly_system([1/x], x))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        [Poly(x - 1, x, y)], (x, y)))\n+    raises(NotImplementedError, lambda: solve_poly_system(\n+        [Poly(y - 1, x, y)], (x, y)))\n \n \n def test_solve_biquadratic():\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 8583,
+    "completion_tokens": 61,
+    "prompt_chars": 26760,
+    "latency_s": 2.87,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 2,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"Now let me run the tests again to verify the fix works correctly.\", \"tool\": \"run_tests\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_tests",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py"
+   },
+   "obs": "....                                                                     [100%]\n=============================== warnings summary ===============================\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35: DeprecationWarning: mpnumeric is deprecated\n    warnings.warn(f\"{name} is deprecated\", DeprecationWarning)\n\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4: DeprecationWarning: the rational private module is deprecated\n    warnings.warn(\"the rational private module is deprecated\",\n\nsympy/solvers/tests/test_polysys.py: 120 warnings\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/libmp/libintmath.py:75: DeprecationWarning: bitcount function is deprecated\n    warnings.warn(\"bitcount function is deprecated\",\n\nsympy/solvers/tests/test_polysys.py::test_solve_issue_3686\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/calculus/polynomials.py:177: DeprecationWarning: Descending (wrt powers) order of polynomial coefficients is deprecated, please adapt you code to use ascending order, asc=True.\n    warnings.warn(\"Descending (wrt powers) order of polynomial \"\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n4 passed, 125 warnings in 0.73s\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 9097,
+    "completion_tokens": 140,
+    "prompt_chars": 28631,
+    "latency_s": 7.52,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 1,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"All tests pass. Let me verify the original issue is fixed by running a quick test with the examples from the issue.\", \"tool\": \"run_shell\", \"args\": {\"cmd\": \"python -c \\\"from sympy import symbols, solve_poly_system, Poly; x, y = symbols('x y'); print('Test 1:', solve_poly_system((x - 1,), x, y)); print('Test 2:', solve_poly_system((y - 1,), x, y))\\\" 2>&1\"} }"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_shell",
+   "args": {
+    "cmd": "python -c \"from sympy import symbols, solve_poly_system, Poly; x, y = symbols('x y'); print('Test 1:', solve_poly_system((x - 1,), x, y)); print('Test 2:', solve_poly_system((y - 1,), x, y))\" 2>&1"
+   },
+   "obs": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    from sympy import symbols, solve_poly_system, Poly; x, y = symbols('x y'); print('Test 1:', solve_poly_system((x - 1,), x, y)); print('Test 2:', solve_poly_system((y - 1,), x, y))\n                                                                                                ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/work/sympy/solvers/polysys.py\", line 63, in solve_poly_system\n    return solve_generic(polys, opt)\n  File \"/work/sympy/solvers/polysys.py\", line 291, in solve_generic\n    result = _solve_reduced_system(polys, opt.gens, entry=True)\n  File \"/work/sympy/solvers/polysys.py\", line 246, in _solve_reduced_system\n    raise NotImplementedError(filldedent('''\n    ...<2 lines>...\n        '''))\nNotImplementedError: \nonly zero-dimensional systems supported (finite number of solutions)\n\n[exit 1]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 9501,
+    "completion_tokens": 114,
+    "prompt_chars": 29907,
+    "latency_s": 5.94,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 2,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The first test case now correctly raises NotImplementedError. Let me test the second case separately.\", \"tool\": \"run_shell\", \"args\": {\"cmd\": \"python -c \\\"from sympy import symbols, solve_poly_system, Poly; x, y = symbols('x y'); print('Test 2:', solve_poly_system((y - 1,), x, y))\\\" 2>&1\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_shell",
+   "args": {
+    "cmd": "python -c \"from sympy import symbols, solve_poly_system, Poly; x, y = symbols('x y'); print('Test 2:', solve_poly_system((y - 1,), x, y))\" 2>&1"
+   },
+   "obs": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    from sympy import symbols, solve_poly_system, Poly; x, y = symbols('x y'); print('Test 2:', solve_poly_system((y - 1,), x, y))\n                                                                                                ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/work/sympy/solvers/polysys.py\", line 63, in solve_poly_system\n    return solve_generic(polys, opt)\n  File \"/work/sympy/solvers/polysys.py\", line 291, in solve_generic\n    result = _solve_reduced_system(polys, opt.gens, entry=True)\n  File \"/work/sympy/solvers/polysys.py\", line 263, in _solve_reduced_system\n    raise NotImplementedError(filldedent('''\n    ...<2 lines>...\n        '''))\nNotImplementedError: \nonly zero-dimensional systems supported (finite number of solutions)\n\n[exit 1]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 9858,
+    "completion_tokens": 314,
+    "prompt_chars": 31063,
+    "latency_s": 4.6,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"Both test cases now correctly raise NotImplementedError. Let me verify that legitimate zero-dimensional systems still work.\", \"tool\": \"run_shell\", \"args\": {\"cmd\": \"python -c \\\"from sympy import symbols, solve_poly_system; x, y, z = symbols('x y z'); print('Test 3:', solve_poly_system([2*x - 3, y*1.5 - 2*x, z - 5*y], x, y, z)); print('Test 4:', solve_poly_system([x**2 - y**2, x - 1], x, y))\\\" 2>&1\"}}\n\n{\"thought\": \"Both test cases now correctly raise NotImplementedError. Let me verify that legitimate zero-dimensional systems still work.\", \"tool\": \"run_shell\", \"args\": {\"cmd\": \"python -c \\\"from sympy import symbols, solve_poly_system; x, y, z = symbols('x y z'); print('Test 3:', solve_poly_system([2*x - 3, y*1.5 - 2*x, z - 5*y], x, y, z)); print('Test 4:', solve_poly_system([x**2 - y**2, x - 1], x, y))\\\" 2>&1\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_shell",
+   "args": {
+    "cmd": "python -c \"from sympy import symbols, solve_poly_system; x, y, z = symbols('x y z'); print('Test 3:', solve_poly_system([2*x - 3, y*1.5 - 2*x, z - 5*y], x, y, z)); print('Test 4:', solve_poly_system([x**2 - y**2, x - 1], x, y))\" 2>&1"
+   },
+   "obs": "Test 3: [(1.50000000000000, 2.00000000000000, 10.0000000000000)]\nTest 4: [(1, -1), (1, 1)]\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 10099,
+    "completion_tokens": 146,
+    "prompt_chars": 31601,
+    "latency_s": 3.19,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 1,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The fix is working correctly. Both original issue cases now raise NotImplementedError as expected, and legitimate zero-dimensional systems still work. Let me run the full test suite one more time to confirm everything passes.\", \"tool\": \"run_tests\", \"args\": {\"path\": \"sympy/solvers/tests/test_polysys.py\"}}"
+  },
+  {
+   "kind": "tool",
+   "tool": "run_tests",
+   "args": {
+    "path": "sympy/solvers/tests/test_polysys.py"
+   },
+   "obs": "....                                                                     [100%]\n=============================== warnings summary ===============================\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/ctx_mp.py:35: DeprecationWarning: mpnumeric is deprecated\n    warnings.warn(f\"{name} is deprecated\", DeprecationWarning)\n\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n../workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/rational.py:4: DeprecationWarning: the rational private module is deprecated\n    warnings.warn(\"the rational private module is deprecated\",\n\nsympy/solvers/tests/test_polysys.py: 138 warnings\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/libmp/libintmath.py:75: DeprecationWarning: bitcount function is deprecated\n    warnings.warn(\"bitcount function is deprecated\",\n\nsympy/solvers/tests/test_polysys.py::test_solve_issue_3686\n  /workspace/projects/coding-agent/.venv/lib/python3.13/site-packages/mpmath/calculus/polynomials.py:177: DeprecationWarning: Descending (wrt powers) order of polynomial coefficients is deprecated, please adapt you code to use ascending order, asc=True.\n    warnings.warn(\"Descending (wrt powers) order of polynomial \"\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n4 passed, 143 warnings in 0.72s\n\n[exit 0]"
+  },
+  {
+   "kind": "act",
+   "usage": {
+    "prompt_tokens": 10640,
+    "completion_tokens": 511,
+    "prompt_chars": 33632,
+    "latency_s": 6.38,
+    "served_model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "retries": 0,
+    "kind": "act"
+   },
+   "output": "{\"thought\": \"The fix is complete. All tests pass and the original issue is resolved. The changes made:\\n1. In `sympy/solvers/polysys.py`: Modified the early return condition when `len(basis) == 1` to check if `len(gens) == 1` before returning solutions. If there are multiple variables, it now raises `NotImplementedError` for underdetermined systems.\\n2. In `sympy/solvers/tests/test_polysys.py`: Added regression tests for the two cases from the issue (`Poly(x - 1, x, y)` and `Poly(y - 1, x, y)`).\\n\\nBoth original issue cases now correctly raise `NotImplementedError`, and legitimate zero-dimensional systems continue to work.\", \"tool\": \"finish\", \"args\": {\"summary\": \"Fixed detection of infinite solution requests in solve_poly_system. The issue was that when the Groebner basis had only one polynomial (len(basis) == 1), the code would return solutions without checking if there were other free variables. The fix adds a check for len(gens) == 1 before returning early, ensuring only zero-dimensional (finite) systems are solved. Added regression tests for the reported cases.\"}}"
+  }
+ ],
+ "finished_at": "2026-11-03T19:23:47+0530"
+}
