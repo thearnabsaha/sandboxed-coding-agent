@@ -1,0 +1,26 @@
+| Task | A | B | C |
+|---|---|---|---|
+| sympy__sympy-15011 | resolved | resolved | resolved |
+| sympy__sympy-15346 | llm_error | unresolved | unresolved |
+| sympy__sympy-15678 | resolved | resolved | resolved |
+| sympy__sympy-16106 | unresolved | llm_error | unresolved |
+| sympy__sympy-16281 | unresolved | unresolved | unresolved |
+| sympy__sympy-16988 | resolved | resolved | unresolved |
+| sympy__sympy-17655 | resolved | resolved | resolved |
+| sympy__sympy-18057 | resolved | llm_error | unresolved |
+| sympy__sympy-18199 | unresolved | unresolved | unresolved |
+| sympy__sympy-18621 | resolved | resolved | resolved |
+| sympy__sympy-18698 | unresolved | unresolved | llm_error |
+| sympy__sympy-19487 | unresolved | unresolved | resolved |
+| sympy__sympy-20049 | unresolved | unresolved | unresolved |
+| sympy__sympy-20212 | resolved | resolved | resolved |
+| sympy__sympy-20442 | resolved | resolved | resolved |
+| sympy__sympy-20590 | resolved | resolved | resolved |
+| sympy__sympy-20639 | unresolved | unresolved | unresolved |
+| sympy__sympy-21171 | unresolved | unresolved | unresolved |
+| sympy__sympy-21379 | resolved | unresolved | unresolved |
+| sympy__sympy-21612 | unresolved | unresolved | unresolved |
+| sympy__sympy-21627 | unresolved | unresolved | unresolved |
+| sympy__sympy-21847 | resolved | resolved | resolved |
+| sympy__sympy-22005 | unresolved | - | - |
+| sympy__sympy-22714 | - | unresolved | resolved |
